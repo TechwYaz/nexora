@@ -1,0 +1,243 @@
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { egp } from '../../lib/money'
+import { toast } from '../../lib/store'
+
+const A = '/assets/seller-add-product'
+// whole pounds after discount
+const off = (n: number, pct: number) => Math.round((n * (100 - pct)) / 100)
+
+const NAV = [
+  { label: 'Dashboard', icon: '32-90', to: '/seller/products/new', soon: 'Seller dashboard is coming soon' },
+  { label: 'Products', icon: '32-97', to: '/seller/products/new', active: true },
+  { label: 'Shipments', icon: '32-104', to: '/seller/products/new', soon: 'Shipments dashboard is coming soon' },
+  { label: 'Settings', icon: '32-112', to: '/seller/settings' },
+]
+
+function Sidebar() {
+  return (
+    <aside className="flex w-[248px] shrink-0 flex-col gap-[28px] border-r border-[#e9ecf0] bg-white px-[20px] py-[28px]">
+      <Link to="/" className="flex items-center gap-[10px]">
+        <span className="flex h-[36px] w-[36px] items-center justify-center rounded-[10px] bg-[#e95c25] text-[18px] font-bold text-white">N</span>
+        <span className="flex flex-col">
+          <span className="text-[18px] font-bold leading-[normal] text-[#152536]">Nexora</span>
+          <span className="text-[12px] leading-[normal] text-[#697482]">Shipping portal</span>
+        </span>
+      </Link>
+      <nav className="flex flex-col gap-[4px]">
+        {NAV.map((n) => (
+          <Link
+            key={n.label}
+            to={n.to}
+            onClick={n.soon ? (e) => { e.preventDefault(); toast(n.soon) } : undefined}
+            className={`flex items-center gap-[12px] rounded-[10px] p-[12px] text-[14px] leading-[normal] ${n.active ? 'bg-[#fff4ee] font-bold text-[#152536]' : 'font-semibold text-[#697482]'}`}
+          >
+            <img src={`${A}/${n.icon}.svg`} width={20} height={20} alt="" />
+            {n.label}
+          </Link>
+        ))}
+      </nav>
+      <div className="flex-1" />
+      <div className="flex items-center gap-[10px]">
+        <span className="flex h-[36px] w-[36px] items-center justify-center rounded-full bg-[#fff4ee] text-[12px] font-bold text-[#152536]">DE</span>
+        <span className="flex flex-col">
+          <span className="text-[13px] font-semibold leading-[normal] text-[#152536]">Delta Express</span>
+          <span className="text-[12px] leading-[normal] text-[#697482]">Shipping partner</span>
+        </span>
+      </div>
+    </aside>
+  )
+}
+
+const inputCls = 'w-full min-w-0 appearance-none bg-transparent p-0 text-[15px] leading-[18px] text-[#152536] outline-none'
+
+function Field({ label, children, className = '', box = 'border border-[#e9ecf0] bg-white' }: { label: string; children: ReactNode; className?: string; box?: string }) {
+  return (
+    <label className={`flex h-[80px] flex-col gap-[6px] ${className}`}>
+      <span className="text-[13px] font-semibold leading-[normal] text-[#152536]">{label}</span>
+      <span className={`flex items-center rounded-[10px] p-[14px] ${box}`}>{children}</span>
+    </label>
+  )
+}
+
+const Text = ({ label, value, className, name }: { label: string; value: string; className?: string; name?: string }) => (
+  <Field label={label} className={className}>
+    <input name={name} className={inputCls} defaultValue={value} />
+  </Field>
+)
+
+const Select = ({ label, options }: { label: string; options: string[] }) => (
+  <Field label={label} className="min-w-0 flex-1">
+    <select className={inputCls} defaultValue={options[0]}>
+      {options.map((o) => <option key={o}>{o}</option>)}
+    </select>
+  </Field>
+)
+
+const btn = 'flex h-[48px] shrink-0 items-center justify-center rounded-[10px] border px-[16px] text-[14px] font-semibold leading-[normal]'
+const primary = `${btn} border-[#e95c25] bg-[#e95c25] text-white`
+const secondary = `${btn} border-[#e9ecf0] bg-white text-[#152536]`
+
+export default function SellerAddProduct() {
+  const [input, setInput] = useState('20%')
+  const [applied, setApplied] = useState<number | null>(null)
+  const [price, setPrice] = useState('EGP 5,000')
+
+  const base = parseFloat(price.replace(/[^0-9.]/g, '')) || 0
+  const pct = applied ?? 0
+  const tiers: [string, number][] = [['Single unit', base], ['Bundle of 2', 9500], ['Refurbished', 4000]]
+
+  const apply = (raw: string) => {
+    const p = parseFloat(raw.replace(/[^0-9.]/g, ''))
+    if (p > 0 && p <= 100) { setApplied(p); toast(`${p}% discount applied`) }
+    else toast('Enter a discount between 1% and 100%')
+  }
+
+  // No backend: validate locally and confirm
+  const save = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const name = String(new FormData(e.currentTarget).get('name') ?? '').trim()
+    if (!name) return toast('Enter a product name')
+    if (!base) return toast('Enter a price')
+    toast('Product saved')
+  }
+
+  return (
+    <div className="overflow-x-auto bg-[#f7f8fa]">
+      <form onSubmit={save} className="flex min-h-screen min-w-[1280px] font-sans leading-[normal]">
+        <Sidebar />
+        <main className="flex min-w-0 flex-1 flex-col gap-[24px] p-[40px]">
+          <header className="flex items-center gap-[16px]">
+            <div className="flex min-w-0 flex-1 flex-col gap-[4px]">
+              <h1 className="text-[28px] font-bold leading-[normal] text-[#152536]">Add product</h1>
+              <p className="text-[14px] leading-[normal] text-[#697482]">Create a listing and set the price your shipping partners will fulfil.</p>
+            </div>
+            <div className="flex items-center gap-[8px] rounded-[10px] border border-[#e9ecf0] bg-white px-[14px] py-[10px]">
+              <img src={`${A}/33-121.svg`} width={8} height={8} alt="" />
+              <span className="whitespace-nowrap text-[13px] font-semibold leading-[normal] text-[#152536]">Shipping company view</span>
+            </div>
+          </header>
+
+          <section className="flex items-center gap-[24px] rounded-[14px] border border-[#f6c9b3] bg-[#fff4ee] p-[20px]">
+            <div className="flex min-w-0 flex-1 flex-col gap-[4px]">
+              <h2 className="text-[16px] font-bold leading-[normal] text-[#152536]">Apply a discount</h2>
+              <p className="text-[13px] leading-[normal] text-[#697482]">Type a percentage and every price on this page updates.</p>
+            </div>
+            <input
+              aria-label="Discount percentage"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); apply(input) } }}
+              className={`h-[48px] w-[160px] shrink-0 rounded-[10px] bg-white px-[14px] text-[16px] font-bold leading-[normal] text-[#152536] outline-none ${applied ? 'border border-[#e9ecf0]' : 'border-2 border-[#e95c25]'}`}
+            />
+            <div className="flex shrink-0 gap-[8px]">
+              {[10, 20, 30].map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => { setInput(`${c}%`); apply(`${c}`) }}
+                  className={`flex h-[40px] w-[60px] items-center justify-center rounded-[20px] border text-[14px] font-semibold leading-[normal] ${applied === c ? 'border-[#e95c25] bg-[#e95c25] text-white' : 'border-[#e9ecf0] bg-white text-[#152536]'}`}
+                >
+                  {c}%
+                </button>
+              ))}
+            </div>
+            {applied && (
+              <div className="flex shrink-0 items-center gap-[8px] rounded-[10px] bg-[#e6f4ec] px-[14px] py-[12px]">
+                <img src={`${A}/33-305.svg`} width={18} height={18} alt="" />
+                <span className="whitespace-nowrap text-[14px] font-semibold leading-[normal] text-[#1f7a4d]">{applied}% discount applied</span>
+              </div>
+            )}
+            {/* one button node for both states so it never unmounts mid-interaction */}
+            <button
+              type="button"
+              onClick={() => (applied ? (setApplied(null), toast('Discount removed')) : apply(input))}
+              className={applied ? secondary : primary}
+            >
+              {applied ? 'Remove' : 'Apply discount'}
+            </button>
+          </section>
+
+          <div className="flex items-start gap-[24px]">
+            <section className="flex min-w-0 flex-1 flex-col gap-[20px] rounded-[14px] border border-[#e9ecf0] bg-white p-[28px]">
+              <h2 className="text-[18px] font-bold leading-[normal] text-[#152536]">Product details</h2>
+              <Text label="Product name" name="name" value="Soundcore Space Q45" />
+              <Field label="Description">
+                <textarea rows={1} className={`${inputCls} h-[18px] resize-none overflow-hidden`} defaultValue="Wireless noise-cancelling headphones with 50-hour battery life." />
+              </Field>
+              <div className="flex gap-[16px]">
+                <Select label="Category" options={['Electronics', 'Home & Kitchen', 'Fashion', 'Sports', 'Beauty']} />
+                <Text label="SKU" value="SC-Q45-BLK" className="min-w-0 flex-1" />
+              </div>
+              <div className="flex gap-[16px]">
+                <Text label="Weight (kg)" value="0.28" className="min-w-0 flex-1" />
+                <Text label="Dimensions (cm)" value="20 × 18 × 8" className="min-w-0 flex-1" />
+              </div>
+              <div className="flex gap-[16px]">
+                <Select label="Shipping class" options={['Standard parcel', 'Large parcel', 'Express', 'Freight']} />
+                <Field label="Stock quantity" className="min-w-0 flex-1">
+                  <input type="number" min={0} className={`${inputCls} [appearance:textfield]`} defaultValue={120} />
+                </Field>
+              </div>
+            </section>
+
+            <div className="flex w-[420px] shrink-0 flex-col gap-[24px]">
+              <section className="flex flex-col gap-[18px] rounded-[14px] border border-[#e9ecf0] bg-white p-[28px]">
+                <h2 className="text-[18px] font-bold leading-[normal] text-[#152536]">Pricing</h2>
+                <Field label="Price (editable)">
+                  <input className={inputCls} value={price} onChange={(e) => setPrice(e.target.value)} />
+                </Field>
+                <Field label="Price after discount" box={applied ? 'border-2 border-[#e95c25] bg-[#fff4ee]' : 'border border-[#e9ecf0] bg-white'}>
+                  <input readOnly className={`${inputCls} ${applied ? 'font-bold' : ''}`} value={egp(off(base, pct))} />
+                </Field>
+                <p className={`text-[13px] font-semibold leading-[normal] ${applied ? 'text-[#1f7a4d]' : 'text-[#697482]'}`}>
+                  {applied ? `You save ${egp(base - off(base, pct))} per unit` : 'No discount applied'}
+                </p>
+              </section>
+              <section className="flex flex-col gap-[14px] rounded-[14px] border border-[#e9ecf0] bg-white p-[24px]">
+                <h2 className="text-[14px] font-semibold leading-[normal] text-[#697482]">Storefront preview</h2>
+                <div className="flex items-center gap-[16px]">
+                  <img src={`${A}/33-193.svg`} width={84} height={84} alt="" />
+                  <div className="flex min-w-0 flex-1 flex-col gap-[6px]">
+                    <span className="text-[15px] font-semibold leading-[normal] text-[#152536]">Soundcore Space Q45</span>
+                    <div className="flex items-center gap-[8px]">
+                      <span className="text-[20px] font-bold leading-[normal] text-[#152536]">{egp(off(base, pct))}</span>
+                      {applied && (
+                        <>
+                          <span className="text-[14px] leading-[normal] text-[#697482] line-through">{egp(base)}</span>
+                          <span className="rounded-[6px] bg-[#e6f4ec] px-[8px] py-[3px] text-[12px] font-bold leading-[normal] text-[#1f7a4d]">-{applied}%</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+
+          <section className="flex flex-col gap-[12px] rounded-[14px] border border-[#e9ecf0] bg-white p-[28px]">
+            <div className="flex flex-col gap-[2px]">
+              <h2 className="text-[18px] font-bold leading-[normal] text-[#152536]">Price tiers</h2>
+              <p className="text-[13px] leading-[normal] text-[#697482]">{applied ? `${applied}% discount applied to every tier` : 'Discount will apply to every tier'}</p>
+            </div>
+            <div className="flex gap-[16px] py-[8px] text-[12px] font-semibold leading-[normal] text-[#697482]">
+              <span className="flex-1">Tier</span><span className="flex-1">Price</span><span className="flex-1">After discount</span>
+            </div>
+            {tiers.map(([name, p]) => (
+              <div key={name} className="flex gap-[16px] border-t border-[#e9ecf0] py-[14px] text-[14px] leading-[normal] text-[#152536]">
+                <span className="flex-1 font-semibold">{name}</span>
+                <span className={`flex-1 ${applied ? 'text-[#697482] line-through' : ''}`}>{egp(p)}</span>
+                <span className="flex-1 font-bold">{egp(off(p, pct))}</span>
+              </div>
+            ))}
+          </section>
+
+          <div className="flex justify-end gap-[12px]">
+            <Link to="/" className={secondary}>Cancel</Link>
+            <button type="submit" className={primary}>Save product</button>
+          </div>
+        </main>
+      </form>
+    </div>
+  )
+}

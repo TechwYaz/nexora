@@ -1,0 +1,5 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body { @apply bg-white font-sans text-[#152536] antialiased; overflow-x: hidden; font-optical-sizing: none; } /* Figma uses Inter text cut; InterVariable would auto-switch big text to the narrower Display cut */
