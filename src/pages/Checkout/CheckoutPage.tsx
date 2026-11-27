@@ -2,12 +2,11 @@ import { useState, type ReactNode, type InputHTMLAttributes } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { egp, VAT_RATE } from '../../lib/money'
 import { useDeliveryArea, openAreaPicker, toast } from '../../lib/store'
+import { api, refresh } from '../../lib/api'
+import { useCart, useCartCount } from '../../lib/cart'
 
-// Prices in EGP; tax = Egyptian VAT on the items subtotal
-const ITEMS: [string, number, string?][] = [['1 × Soundcore Space Q45', 5000, '/product'], ['2 × Organic Hass avocados', 499], ['1 × Sweet strawberries', 200], ['1 × Harvest grain bowl', 625]]
-const SUBTOTAL = ITEMS.reduce((a, [, n]) => a + n, 0)
-const EXPRESS = 400, GROCERY = 200, SERVICE = 75
-const VAT = Math.round(SUBTOTAL * VAT_RATE)
+// Prices in EGP; tax = Egyptian VAT on the items subtotal. Same fee rules as the cart page.
+const plural = (n: number, w: string) => `${n} ${n === 1 ? w : w + 's'}`
 const soon = (label: string) => () => toast(`${label} is coming soon`)
 
 type V = 'd' | 't' | 'm'
@@ -22,6 +21,7 @@ function Nav({ v }: { v: V }) {
   const sp = v === 'm' ? '    ' : '       '
   const navigate = useNavigate()
   const area = useDeliveryArea()
+  const cartCount = useCartCount()
   const brand = (
     <Link to="/" className="flex gap-[7px] items-center shrink-0">
       <span className="bg-[#e95c25] flex items-center justify-center rounded-[9px] size-[30px] font-extrabold text-[23px] leading-[normal] text-white">n</span>
@@ -51,7 +51,7 @@ function Nav({ v }: { v: V }) {
   )
   const actions = (
     <p className="font-medium text-[#152536] text-[12px] leading-[normal] whitespace-pre shrink-0">
-      <Link to="/signin">Account</Link>{'     '}<Link to="/account/settings">Orders</Link>{'     '}<Link to="/cart">Cart · 5</Link>
+      <Link to="/signin">Account</Link>{'     '}<Link to="/account/settings">Orders</Link>{'     '}<Link to="/cart">Cart · {cartCount}</Link>
     </p>
   )
   return (
@@ -106,22 +106,22 @@ const box = 'border border-[#e9ecf0] focus-within:border-[#e95c25] flex flex-col
 const lbl = 'leading-[1.7] text-[#697482] text-[10px]'
 const val = 'leading-[22.1px] text-[13px] text-[#152536] bg-transparent outline-none w-full'
 
-function Field({ label, defaultValue, className = '', ...rest }: { label: string; defaultValue: string; className?: string } & InputHTMLAttributes<HTMLInputElement>) {
+function Field({ label, className = '', ...rest }: { label: string; className?: string } & InputHTMLAttributes<HTMLInputElement>) {
   return (
     <label className={`${box} ${className}`}>
       <span className={lbl}>{label}</span>
-      <input defaultValue={defaultValue} className={val} {...rest} />
+      <input className={`${val} placeholder:text-[#a3abb5]`} {...rest} />
     </label>
   )
 }
 
-function SelectField({ label, options }: { label: string; options: string[] }) {
+function SelectField({ label, options, name }: { label: string; options: string[]; name?: string }) {
   const [value, setValue] = useState(options[0])
   return (
     <label className={`${box} relative`}>
       <span className={lbl}>{label}</span>
       <span className={val}>{value} ⌄</span>
-      <select value={value} onChange={e => setValue(e.target.value)} className="absolute inset-0 opacity-0 cursor-pointer">
+      <select name={name} value={value} onChange={e => setValue(e.target.value)} className="absolute inset-0 opacity-0 cursor-pointer">
         {options.map(o => <option key={o}>{o}</option>)}
       </select>
     </label>
@@ -164,8 +164,22 @@ export default function CheckoutPage({ v }: { v: V }) {
   const [meal, setMeal] = useState('asap')
   const [pay, setPay] = useState('card')
   const navigate = useNavigate()
-  const shipFee = shipping === 'express' ? EXPRESS : 0
-  const total = egp(SUBTOTAL + shipFee + GROCERY + SERVICE + VAT)
+  const { data } = useCart()
+  const [placing, setPlacing] = useState(false)
+  const EXPRESS = data?.fees.express ?? 0
+  const items = data?.items ?? []
+  // only delivery groups that have items in the cart
+  const groups = (data?.groups ?? []).map(g => ({ ...g, items: items.filter(x => x.group === g.key) })).filter(g => g.items.length)
+  const group = (k: string) => groups.find(g => g.key === k)
+  const [shop, groc, food] = [group('shop'), group('grocery'), group('food')]
+  const count = items.reduce((s, x) => s + x.qty, 0)
+  const subtotal = items.reduce((s, x) => s + x.price * x.qty, 0)
+  const vat = Math.round(subtotal * VAT_RATE)
+  const service = items.length ? data?.fees.service ?? 0 : 0
+  const shipFee = !shop ? 0 : shipping === 'express' ? EXPRESS : shop.fee
+  const fees = { grocery: groc?.fee ?? 0, food: food?.fee ?? 0 }
+  const total = egp(subtotal + shipFee + fees.grocery + fees.food + service + vat)
+  const free = (n: number) => (n ? egp(n) : 'FREE')
   const m = v === 'm'
   const d = v === 'd'
 
@@ -174,7 +188,17 @@ export default function CheckoutPage({ v }: { v: V }) {
       <Nav v={v} />
       <main className={`${pad[v]} ${m ? 'pt-[24px] pb-[40px]' : 'pt-[32px] pb-[64px]'} w-full`}>
         {/* no backend: placing the order just confirms locally */}
-        <form onSubmit={e => { e.preventDefault(); toast('Order placed — thank you!'); navigate('/') }} className={`max-w-[1312px] mx-auto flex flex-col ${m ? 'gap-[24px]' : 'gap-[32px]'}`}>
+        <form onSubmit={e => {
+          e.preventDefault()
+          if (!items.length || placing) return
+          // Card fields have no `name`, so they are never sent here: card data must go to the payment provider, not our API.
+          const form = Object.fromEntries(new FormData(e.currentTarget))
+          setPlacing(true)
+          api('orders', 'POST', { ...form, shipping, grocery, meal, payment: pay })
+            .then(() => { void refresh('cart'); toast('Order placed — thank you!'); navigate('/') })
+            .catch(() => toast('We couldn’t place your order. Please try again.'))
+            .finally(() => setPlacing(false))
+        }} className={`max-w-[1312px] mx-auto flex flex-col ${m ? 'gap-[24px]' : 'gap-[32px]'}`}>
           <div className="flex flex-col gap-[12px]">
             <p className="leading-[18px] text-[#697482] text-[12px]"><Link to="/">Home</Link> / <Link to="/cart">Cart</Link> / Checkout</p>
             <h1 className={`font-bold text-[#152536] ${m ? 'text-[28px] leading-[33.6px]' : 'text-[36px] leading-[43.2px]'}`}>A few details. Then it’s yours.</h1>
@@ -190,21 +214,21 @@ export default function CheckoutPage({ v }: { v: V }) {
               <section className={card}>
                 <h2 className={h2}>1. Contact &amp; delivery address</h2>
                 <div className={`grid ${m ? 'grid-cols-1' : 'grid-cols-2'} gap-[16px]`}>
-                  <Field label="First name" defaultValue="Alex" autoComplete="given-name" />
-                  <Field label="Last name" defaultValue="Morgan" autoComplete="family-name" />
-                  <Field label="Email address" defaultValue="alex.morgan@email.com" type="email" autoComplete="email" className={d ? 'col-start-1' : ''} />
-                  <Field label="Phone number" defaultValue="+20 100 123 4567" type="tel" autoComplete="tel" className={d ? 'col-start-1' : ''} />
+                  <Field name="firstName" required label="First name" placeholder="Alex" autoComplete="given-name" />
+                  <Field name="lastName" required label="Last name" placeholder="Morgan" autoComplete="family-name" />
+                  <Field name="email" required label="Email address" placeholder="you@email.com" type="email" autoComplete="email" className={d ? 'col-start-1' : ''} />
+                  <Field name="phone" required label="Phone number" placeholder="+20 1XX XXX XXXX" type="tel" autoComplete="tel" className={d ? 'col-start-1' : ''} />
                 </div>
-                <Field label="Street address" defaultValue="24 Fawzy Moaz St, Smouha" autoComplete="address-line1" />
-                <Field label="Apartment, suite, etc." defaultValue="Apt 4B" autoComplete="address-line2" />
+                <Field name="street" required label="Street address" placeholder="Street and number" autoComplete="address-line1" />
+                <Field name="apartment" label="Apartment, suite, etc." placeholder="Apt, floor" autoComplete="address-line2" />
                 <div className={`grid ${m ? 'grid-cols-1' : 'grid-cols-3'} gap-[16px]`}>
-                  <Field label="City" defaultValue="Alexandria" autoComplete="address-level2" />
-                  <SelectField label="Governorate" options={['Alexandria', 'Cairo', 'Giza', 'Beheira', 'Matrouh']} />
-                  <Field label="Postal code" defaultValue="21615" inputMode="numeric" autoComplete="postal-code" />
+                  <Field name="city" required label="City" defaultValue="Alexandria" autoComplete="address-level2" />
+                  <SelectField name="governorate" label="Governorate" options={['Alexandria', 'Cairo', 'Giza', 'Beheira', 'Matrouh']} />
+                  <Field name="postalCode" label="Postal code" placeholder="21615" inputMode="numeric" autoComplete="postal-code" />
                 </div>
                 <label className={box}>
                   <span className={lbl}>Delivery instructions (optional)</span>
-                  <textarea rows={1} defaultValue="Ring the buzzer for 4B. Please leave at my door." className={`${val} resize-none [field-sizing:content]`} />
+                  <textarea name="instructions" rows={1} placeholder="e.g. Ring the buzzer, leave at my door" className={`${val} resize-none [field-sizing:content]`} />
                 </label>
                 <Check initial>Save this address for next time</Check>
               </section>
@@ -212,18 +236,25 @@ export default function CheckoutPage({ v }: { v: V }) {
               <section className={card}>
                 <h2 className={h2}>2. Choose your deliveries</h2>
                 <p className={muted}>Your shopping, groceries and meal arrive separately.</p>
-                <p className={sub}>Shopping · Soundcore Space Q45</p>
-                <Option name="shipping" checked={shipping === 'standard'} onSelect={() => setShipping('standard')} title="Standard delivery" sub="Mon, Oct 19 · 9 AM–6 PM" fee="FREE" />
-                <Option name="shipping" checked={shipping === 'express'} onSelect={() => setShipping('express')} title="Express delivery" sub="Tomorrow, Oct 17 · 9 AM–6 PM" fee={egp(EXPRESS)} />
-                {divider}
-                <p className={sub}>Fresh groceries · 3 items</p>
-                <Option name="grocery" checked={grocery === 'today'} onSelect={() => setGrocery('today')} title="Today, Oct 16 · 5–6 PM" sub="Temperature-controlled delivery" fee={egp(GROCERY)} />
-                <SelectField label="Change grocery time slot" options={['Today, 5–6 PM', 'Today, 6–7 PM', 'Today, 7–8 PM', 'Tomorrow, 9–10 AM']} />
-                <Check initial>Contact me before making substitutions</Check>
-                {divider}
-                <p className={sub}>Green Bowl Kitchen · 1 item</p>
-                <Option name="meal" checked={meal === 'asap'} onSelect={() => setMeal('asap')} title="ASAP · 15–25 min" sub="Prepared fresh when your order is placed" fee="FREE" />
-                <p className="leading-[16.5px] text-[#697482] text-[11px] w-full">Restaurant orders cannot be changed once preparation begins.</p>
+                {!groups.length && <p className={muted}>Your cart is empty.</p>}
+                {shop && <>
+                  <p className={sub}>{shop.title} · {shop.items.map(x => x.name).join(', ')}</p>
+                  <Option name="shipping" checked={shipping === 'standard'} onSelect={() => setShipping('standard')} title="Standard delivery" sub={shop.when} fee={free(shop.fee)} />
+                  <Option name="shipping" checked={shipping === 'express'} onSelect={() => setShipping('express')} title="Express delivery" sub="Tomorrow · 9 AM–6 PM" fee={egp(EXPRESS)} />
+                </>}
+                {groc && <>
+                  {shop && divider}
+                  <p className={sub}>{groc.title} · {plural(groc.items.reduce((s, x) => s + x.qty, 0), 'item')}</p>
+                  <Option name="grocery" checked={grocery === 'today'} onSelect={() => setGrocery('today')} title={groc.when} sub="Temperature-controlled delivery" fee={free(groc.fee)} />
+                  <SelectField name="grocerySlot" label="Change grocery time slot" options={['Today, 5–6 PM', 'Today, 6–7 PM', 'Today, 7–8 PM', 'Tomorrow, 9–10 AM']} />
+                  <Check initial>Contact me before making substitutions</Check>
+                </>}
+                {food && <>
+                  {(shop || groc) && divider}
+                  <p className={sub}>{food.title} · {plural(food.items.reduce((s, x) => s + x.qty, 0), 'item')}</p>
+                  <Option name="meal" checked={meal === 'asap'} onSelect={() => setMeal('asap')} title={food.when} sub="Prepared fresh when your order is placed" fee={free(food.fee)} />
+                  <p className="leading-[16.5px] text-[#697482] text-[11px] w-full">Restaurant orders cannot be changed once preparation begins.</p>
+                </>}
               </section>
 
               <section className={card}>
@@ -237,11 +268,11 @@ export default function CheckoutPage({ v }: { v: V }) {
                     </button>
                   ))}
                 </div>
-                <Field label="Name on card" defaultValue="Alex Morgan" autoComplete="cc-name" />
-                <Field label="Card number" defaultValue="4242  4242  4242  4242" inputMode="numeric" autoComplete="cc-number" />
+                <Field label="Name on card" placeholder="Name as it appears on card" autoComplete="cc-name" />
+                <Field label="Card number" placeholder="1234  5678  9012  3456" inputMode="numeric" autoComplete="cc-number" />
                 <div className="flex gap-[16px]">
-                  <Field label="Expiry date" defaultValue="08 / 28" autoComplete="cc-exp" className="flex-1 min-w-0" />
-                  <Field label="Security code" defaultValue="123" type="password" inputMode="numeric" maxLength={4} autoComplete="cc-csc" className="flex-1 min-w-0" />
+                  <Field label="Expiry date" placeholder="MM / YY" autoComplete="cc-exp" className="flex-1 min-w-0" />
+                  <Field label="Security code" placeholder="CVC" type="password" inputMode="numeric" maxLength={4} autoComplete="cc-csc" className="flex-1 min-w-0" />
                 </div>
                 <Check initial>Billing address is the same as delivery address</Check>
                 <Check initial={false}>Save this card securely for future orders</Check>
@@ -251,14 +282,14 @@ export default function CheckoutPage({ v }: { v: V }) {
             <aside className={`flex flex-col ${d ? 'gap-[20px] w-[400px] shrink-0' : 'gap-[28px] w-full'}`}>
               <section className={`${card} !gap-[18px] shadow-[0px_4px_16px_0px_rgba(21,37,54,0.027)]`}>
                 <h2 className="font-bold leading-[26.4px] text-[#152536] text-[22px]">Order review</h2>
-                <p className={muted}>5 items · 3 separate deliveries</p>
+                <p className={muted}>{plural(count, 'item')} · {groups.length} separate {groups.length === 1 ? 'delivery' : 'deliveries'}</p>
                 {divider}
                 <div className="flex gap-[12px] text-[#152536]">
                   <div className="flex-1 min-w-0 text-[11px] leading-[30px]">
-                    {ITEMS.map(([n, , to]) => <p key={n}>{to ? <Link to={to}>{n}</Link> : n}</p>)}
+                    {items.map(x => <p key={x.id}><Link to={`/product/${x.id}`}>{x.qty} × {x.name}</Link></p>)}
                   </div>
                   <div className="text-[12px] text-right whitespace-nowrap leading-[30px]">
-                    {ITEMS.map(([n, p]) => <p key={n}>{egp(p)}</p>)}
+                    {items.map(x => <p key={x.id}>{egp(x.price * x.qty)}</p>)}
                   </div>
                 </div>
                 {divider}
@@ -267,7 +298,7 @@ export default function CheckoutPage({ v }: { v: V }) {
                     <p>Items subtotal</p><p>Shopping delivery</p><p>Grocery delivery</p><p>Restaurant delivery</p><p>Service fee</p><p>VAT (14%)</p>
                   </div>
                   <div className="font-medium text-[#152536] text-right whitespace-nowrap">
-                    <p>{egp(SUBTOTAL)}</p><p>{shipFee ? egp(shipFee) : 'FREE'}</p><p>{egp(GROCERY)}</p><p>FREE</p><p>{egp(SERVICE)}</p><p>{egp(VAT)}</p>
+                    <p>{egp(subtotal)}</p><p>{free(shipFee)}</p><p>{free(fees.grocery)}</p><p>{free(fees.food)}</p><p>{egp(service)}</p><p>{egp(vat)}</p>
                   </div>
                 </div>
                 {divider}
@@ -275,8 +306,8 @@ export default function CheckoutPage({ v }: { v: V }) {
                   <p className="flex-1 font-semibold leading-[27px] text-[18px]">Total</p>
                   <p className="font-bold text-[22px] leading-[27px] whitespace-nowrap">{total}</p>
                 </div>
-                <button type="submit" className="bg-[#e95c25] border border-[#e95c25] flex h-[46px] items-center justify-center px-[20px] rounded-[10px] w-full font-semibold text-[14px] leading-[normal] text-white cursor-pointer whitespace-nowrap">
-                  Place order · {total}
+                <button type="submit" disabled={!items.length || placing} className="bg-[#e95c25] border border-[#e95c25] flex h-[46px] items-center justify-center px-[20px] rounded-[10px] w-full font-semibold text-[14px] leading-[normal] text-white cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed">
+                  {placing ? 'Placing order…' : `Place order · ${total}`}
                 </button>
                 <p className="leading-[16.5px] text-[#697482] text-[11px]">By placing your order, you agree to our Terms of service.</p>
               </section>

@@ -3,33 +3,14 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { egp } from '../../lib/money'
 import { useDeliveryArea, openAreaPicker, toast } from '../../lib/store'
+import { useApi } from '../../lib/api'
+import { lineFor, setProductQty, useCart, useCartCount } from '../../lib/cart'
 
 export type Variant = 'desktop' | 'tablet' | 'mobile'
 const A = '/assets/grocery'
-// Images differ per frame: [desktop, tablet, mobile] or one ref for all.
-type Img = string | [string, string, string]
-const img = (i: Img, v: Variant) => `/img/${typeof i === 'string' ? i : i[v === 'desktop' ? 0 : v === 'tablet' ? 1 : 2]}.webp`
-
-const categories: { name: string; img: Img }[] = [
-  { name: 'Fruit & veg', img: '60a7a1ea925e82d57a960fda2cd63f34b45be6fb' },
-  { name: 'Bakery', img: '55fffe42e5ead2983b3607ff44a4fe0423a1fb64' },
-  { name: 'Dairy & eggs', img: 'fbd2a1c4c8e5586cc32337f0d7c1b7731f8e55ee' },
-  { name: 'Meat & fish', img: ['1b2ef790c3c36055851267942095f3d3348dd6d4', 'f2bd435e5011e21d0457b77a8d6980cec0a03bdf', 'd487fee1554a886e5285398115ad736d23bcc697'] },
-  { name: 'Pantry', img: ['bf9633e162d7a6318196337d975e197edf1a21e1', 'cc47b0ff56f8da765a010e8e52337e9220f22fa0', '48d6bdad9b816350eec4cfd804075a3911063b69'] },
-  { name: 'Drinks', img: ['48c846669ae0f31a2943496dd942ba5191264789', '3eab81090cbd44fb6ca21ae076274128ada6c5b3', 'a743c0e070d3d15be135826f48032f2c6a438288'] },
-]
-
-const products: { img: Img; cat: string; badge: string; name: string; desc: string; rating: string; price: number; was?: number; qty: number }[] = [
-  { img: '60a7a1ea925e82d57a960fda2cd63f34b45be6fb', cat: 'Fruit & veg', badge: 'ORGANIC', name: 'Organic Hass avocados', desc: 'Perfectly ripe · Pack of 3', rating: '★ 4.8 (268)', price: 250, was: 325, qty: 2 },
-  { img: '88be96ac97798e4f5d06bfe4db5942496b6ee038', cat: 'Fruit & veg', badge: 'FRESH PICK', name: 'Sweet strawberries', desc: 'Farm fresh · 450 g', rating: '★ 4.9 (412)', price: 200, was: 275, qty: 1 },
-  { img: ['4cab5ea225070dd9cb72a3bb266ecc94d0f28639', '2fba195c9bd2997436df81b7f8a0c2b76c7849b2', '9460d5108dcae668eddfab883696dd0adca81b3f'], cat: 'Fruit & veg', badge: 'LOCAL PICK', name: 'Vine-ripened tomatoes', desc: 'Locally grown · 450 g', rating: '★ 4.7 (192)', price: 150, qty: 0 },
-  { img: ['4c8929892d8c15d05d8976534053b15f6d5e691f', '7a101f6f535572741397de54f58b28aab3790be2', '5d35aa39d9243c0eeb7dde78e6a3be808e51d50f'], cat: 'Fruit & veg', badge: 'ORGANIC', name: 'Organic bananas', desc: 'Sweet & ready · Bunch of 6', rating: '★ 4.8 (346)', price: 100, qty: 0 },
-  { img: ['4c4171145631031f8e505846e3ad69ff6bd29c5c', 'd3ffa8f75a617d5412398dff339919c4606e99d8', '318e1122ffd59ba4045480887174af60fb6d6cf4'], cat: 'Fruit & veg', badge: 'FARM FRESH', name: 'Fresh broccoli', desc: 'Farm fresh · 1 head', rating: '★ 4.7 (158)', price: 125, qty: 0 },
-  { img: ['668824cad0842f7891889e6362b3dc26ad2d0b56', '4116d8038d35e3f32e369f98b0fcbbe7787a66bd', '9149c153ccec43a86913575e39b16c5e73edfff1'], cat: 'Fruit & veg', badge: 'SEASONAL', name: 'Juicy yellow lemons', desc: 'Bright & zesty · Pack of 4', rating: '★ 4.8 (204)', price: 150, qty: 0 },
-  { img: '55fffe42e5ead2983b3607ff44a4fe0423a1fb64', cat: 'Bakery', badge: 'BAKED TODAY', name: 'Artisan sourdough loaf', desc: 'Baked today · 650 g', rating: '★ 4.9 (183)', price: 275, qty: 0 },
-  { img: 'fbd2a1c4c8e5586cc32337f0d7c1b7731f8e55ee', cat: 'Dairy & eggs', badge: 'FARM FRESH', name: 'Free-range brown eggs', desc: 'Pasture raised · Dozen', rating: '★ 4.8 (324)', price: 240, qty: 0 },
-]
-type P = (typeof products)[number]
+type P = { id: number; img: string; cat: string; badge: string; name: string; desc: string; rating: string; price: number; was?: number }
+/** Response of GET /grocery */
+type GroceryData = { categories: { name: string; img: string }[]; products: P[] }
 const filters: [string, (p: P) => boolean][] = [
   ['All fresh', () => true],
   ['Organic', p => p.badge === 'ORGANIC'],
@@ -45,8 +26,6 @@ const sorts: [string, ((a: P, b: P) => number) | null][] = [
   ['Top rated', (a, b) => stars(b) - stars(a)],
 ]
 const slots = ['Today, 5–6 PM', 'Today, 7–8 PM', 'Tomorrow, 9–10 AM']
-// Nav shows "Cart · 5" with the 3 basket items, so 2 other items are already in the cart.
-const OTHER_CART_ITEMS = 2
 
 const pad = (v: Variant) => (v === 'desktop' ? 'px-[64px]' : v === 'tablet' ? 'px-[32px]' : 'px-[20px]')
 
@@ -155,17 +134,17 @@ function Footer({ v }: { v: Variant }) {
   )
 }
 
-function ProductCard({ p, v, qty, setQty }: { p: (typeof products)[number]; v: Variant; qty: number; setQty: (n: number) => void }) {
+function ProductCard({ p, v, qty, setQty }: { p: P; v: Variant; qty: number; setQty: (n: number) => void }) {
   const m = v === 'mobile'
   return (
     <div className="bg-white border border-[#e9ecf0] flex flex-col overflow-clip relative rounded-[16px] shadow-[0px_4px_16px_0px_rgba(21,37,54,0.027)]">
-      <Link to="/product" className={`block shrink-0 -mt-px ${m ? 'h-[152px]' : 'h-[210px]'} w-full`}>
-        <img alt={p.name} className="size-full object-cover" src={img(p.img, v)} />
+      <Link to={`/product/${p.id}`} className={`block shrink-0 -mt-px ${m ? 'h-[152px]' : 'h-[210px]'} w-full`}>
+        <img alt={p.name} className="size-full object-cover" src={p.img} />
       </Link>
       <span className="absolute bg-[#edf4ed] left-[10px] top-[10px] px-[7px] py-[5px] rounded-[5px] font-bold text-[#347658] text-[8px] leading-[10px] whitespace-nowrap">{p.badge}</span>
       <div className={`flex flex-col flex-1 gap-[12px] ${m ? 'p-[12px] pb-[11px]' : 'p-[16px] pb-[15px]'} w-full`}>
         <div className={`font-semibold text-[#152536] leading-[1.5] ${m ? 'h-[100px]' : 'h-[88px]'}`}>
-          <Link to="/product" className={`block ${m ? 'text-[12px]' : 'text-[14px]'}`}>{p.name}</Link>
+          <Link to={`/product/${p.id}`} className={`block ${m ? 'text-[12px]' : 'text-[14px]'}`}>{p.name}</Link>
           <p className="font-normal text-[#697482] text-[11px]">{p.desc}</p>
           <p className="font-normal text-[#e95c25] text-[11px]">{p.rating}</p>
         </div>
@@ -192,7 +171,10 @@ function ProductCard({ p, v, qty, setQty }: { p: (typeof products)[number]; v: V
 export default function GroceryPage({ v }: { v: Variant }) {
   const m = v === 'mobile'
   const d = v === 'desktop'
-  const [qty, setQty] = useState(() => products.map(p => p.qty))
+  const { categories = [], products = [] } = useApi<GroceryData>('grocery').data ?? {}
+  const cart = useCart().data
+  const cartCount = useCartCount()
+  const qty = (id: number) => lineFor(cart, id)?.qty ?? 0
   // category lives in the URL so navbar links like Fresh Food can preselect it
   const [params, setParams] = useSearchParams()
   const cat = params.get('cat')
@@ -204,12 +186,13 @@ export default function GroceryPage({ v }: { v: Variant }) {
   const shown = products.map((p, i) => ({ p, i }))
     .filter(({ p }) => (!cat || p.cat === cat) && filters[filter][1](p))
     .sort((a, b) => sorts[sortBy][1]?.(a.p, b.p) ?? a.i - b.i)
-  const count = qty.reduce((a, b) => a + b, 0)
-  const total = qty.reduce((s, q, i) => s + q * products[i].price, 0)
+  // basket = the grocery lines of the real cart
+  const count = products.reduce((s, p) => s + qty(p.id), 0)
+  const total = products.reduce((s, p) => s + qty(p.id) * p.price, 0)
 
   return (
     <div className="bg-white w-full">
-      <Nav v={v} cart={OTHER_CART_ITEMS + count} />
+      <Nav v={v} cart={cartCount} />
       <main className={`flex flex-col ${m ? 'gap-[24px] pt-[24px] pb-[40px]' : 'gap-[32px] pt-[32px] pb-[64px]'} ${pad(v)} ${d ? 'max-w-[1440px] mx-auto' : ''}`}>
         <div className="flex flex-col gap-[12px]">
           <p className="leading-[18px] text-[#697482] text-[12px]"><Link to="/">Home</Link> / Groceries</p>
@@ -224,7 +207,7 @@ export default function GroceryPage({ v }: { v: Variant }) {
             <p className="leading-[19.5px] text-[#697482] text-[13px]">Seasonal produce, pantry staples &amp; little daily delights.</p>
             <Chip onClick={() => { const n = (slot + 1) % slots.length; setSlot(n); toast(`Delivery slot: ${slots[n]}`) }}>◷ {slots[slot]} · {egp(200)} delivery</Chip>
           </div>
-          {!m && <img alt="Crate of fresh market produce" className={`object-cover shrink-0 h-[240px] ${d ? 'w-[510px]' : 'w-[280px]'}`} src={img('e2f6aeb5afcdc2cf66c3c46cc13c27a7a1375267', v)} />}
+          {!m && <img alt="Crate of fresh market produce" className={`object-cover shrink-0 h-[240px] ${d ? 'w-[510px]' : 'w-[280px]'}`} src="/img/e2f6aeb5afcdc2cf66c3c46cc13c27a7a1375267.webp" />}
         </div>
 
         <section className="flex flex-col gap-[16px]">
@@ -233,7 +216,7 @@ export default function GroceryPage({ v }: { v: Variant }) {
             {categories.map(c => (
               <button key={c.name} type="button" aria-pressed={cat === c.name} onClick={() => setCat(cat === c.name ? null : c.name)} className="flex flex-col gap-[10px] items-center min-w-0">
                 <span className={`block w-full p-[2px] rounded-[14px] border ${cat === c.name ? 'border-[#e95c25]' : 'border-[#e9ecf0]'}`}>
-                  <img alt="" className={`block w-full object-cover rounded-[11px] ${m ? 'h-[80px]' : 'h-[110px]'}`} src={img(c.img, v)} />
+                  <img alt="" className={`block w-full object-cover rounded-[11px] ${m ? 'h-[80px]' : 'h-[110px]'}`} src={c.img} />
                 </span>
                 <span className={`font-semibold leading-[normal] whitespace-nowrap ${m ? 'text-[11px]' : 'text-[13px]'} ${cat === c.name ? 'text-[#e95c25]' : 'text-[#152536]'}`}>{c.name}</span>
               </button>
@@ -252,8 +235,8 @@ export default function GroceryPage({ v }: { v: Variant }) {
           <p className="leading-[18px] text-[#697482] text-[12px]">{shown.length} fresh {shown.length === 1 ? 'favorite' : 'favorites'}{cat ? ` in ${cat}` : ''} · Prices per pack unless marked</p>
           <div className={`grid ${d ? 'grid-cols-4 gap-[20px]' : v === 'tablet' ? 'grid-cols-2 gap-[20px]' : 'grid-cols-2 gap-[12px]'}`}>
             {shown.length === 0 && <p className="col-span-full text-[13px] text-[#697482]">Nothing here yet — try another aisle or filter.</p>}
-            {shown.map(({ p, i }) => (
-              <ProductCard key={p.name} p={p} v={v} qty={qty[i]} setQty={n => setQty(q => q.map((x, j) => (j === i ? n : x)))} />
+            {shown.map(({ p }) => (
+              <ProductCard key={p.id} p={p} v={v} qty={qty(p.id)} setQty={n => void setProductQty(cart, p.id, n).catch(() => {})} />
             ))}
           </div>
         </section>

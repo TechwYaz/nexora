@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { egp, VAT_RATE } from '../../lib/money'
 import { useDeliveryArea, openAreaPicker, toast } from '../../lib/store'
+import { applyPromo, setLineQty, useCart, type Group } from '../../lib/cart'
 
 // Nav/footer mirror the shared Figma "Store navigation"/"Footer" components (same as SignIn page), kept local per page.
 type V = 'd' | 't' | 'm'
@@ -102,48 +103,34 @@ function Footer({ v }: { v: V }) {
   )
 }
 
-type Group = 'shop' | 'grocery' | 'food'
-type Item = { id: string; group: Group; name: string; sub: string; price: number; qty: number; img: string }
-
-const initialItems: Item[] = [
-  { id: 'q45', group: 'shop', name: 'Soundcore Space Q45', sub: 'Champagne · Headphones only', price: 5000, qty: 1, img: 'dbce1.png' },
-  { id: 'avo', group: 'grocery', name: 'Organic Hass avocados', sub: 'Perfectly ripe · Pack of 3', price: 250, qty: 2, img: 'd5bc7.png' },
-  { id: 'straw', group: 'grocery', name: 'Sweet strawberries', sub: 'Farm fresh · 450 g', price: 200, qty: 1, img: 'b26ca.png' },
-  { id: 'bowl', group: 'food', name: 'Harvest grain bowl', sub: 'Brown rice · Lemon tahini', price: 625, qty: 1, img: '70ffe.png' },
-]
-
-const groups: { key: Group; title: string; when: string; fee: number; note?: string }[] = [
-  { key: 'shop', title: 'Shopping', when: 'Standard delivery · Mon, Oct 19', fee: 0 },
-  { key: 'grocery', title: 'Fresh groceries', when: 'Today, Oct 16 · 5–6 PM', fee: 200, note: 'Substitutions: Contact me before replacing an item.' },
-  { key: 'food', title: 'Green Bowl Kitchen', when: 'ASAP · 15–25 min', fee: 0, note: 'Prepared fresh. Delivered separately from your groceries.' },
-]
-
-const SERVICE_FEE = 75 // EGP
-const PROMO = 'ALEX10' // 10% off items subtotal
 const money = egp
 const fee = (n: number) => (n ? money(n) : 'FREE')
 const plural = (n: number, w: string, ws = w + 's') => `${n} ${n === 1 ? w : ws}`
 
 export default function CartPage({ v }: { v: V }) {
-  const [items, setItems] = useState(initialItems)
+  const { data, error } = useCart()
+  const groups = data?.groups ?? []
+  const items = data?.items ?? []
   const [code, setCode] = useState('')
-  const [promo, setPromo] = useState(false)
+  const promo = data?.promo
   const applyCode = () => {
-    if (code.trim().toUpperCase() === PROMO) {
-      setPromo(true)
-      toast('ALEX10 applied — 10% off your items')
-    } else toast('That code isn’t valid')
+    const c = code.trim()
+    if (!c) return
+    applyPromo(c).then(cart => toast(`${cart.promo?.code ?? c} applied`), () => toast('That code isn’t valid'))
   }
-  const setQty = (id: string, d: number) => setItems(xs => xs.map(x => (x.id === id ? { ...x, qty: Math.max(1, x.qty + d) } : x)))
-  const remove = (id: string) => setItems(xs => xs.filter(x => x.id !== id))
+  const setQty = (id: string, d: number) => {
+    const x = items.find(i => i.id === id)
+    if (x) void setLineQty(id, Math.max(1, x.qty + d)).catch(() => {})
+  }
+  const remove = (id: string) => void setLineQty(id, 0).catch(() => {})
 
   const active = groups.filter(g => items.some(x => x.group === g.key))
   const count = items.reduce((s, x) => s + x.qty, 0)
   const subtotal = items.reduce((s, x) => s + x.price * x.qty, 0)
   const feeOf = (k: Group) => (active.some(g => g.key === k) ? groups.find(g => g.key === k)!.fee : 0)
-  const service = items.length ? SERVICE_FEE : 0
+  const service = items.length ? data?.fees.service ?? 0 : 0
   const vat = Math.round(subtotal * VAT_RATE)
-  const discount = promo ? Math.round(subtotal * 0.1) : 0
+  const discount = promo?.discount ?? 0
   const total = subtotal - discount + feeOf('shop') + feeOf('grocery') + feeOf('food') + service + vat
   const deliveries = plural(active.length, 'separate delivery', 'separate deliveries')
 
@@ -165,7 +152,7 @@ export default function CartPage({ v }: { v: V }) {
             ['Restaurant delivery', fee(feeOf('food'))],
             ['Service fee', money(service)],
             ['VAT (14%)', money(vat)],
-            ...(discount ? [[`Promo ${PROMO}`, '−' + money(discount)]] : []),
+            ...(discount ? [[`Promo ${promo?.code}`, '−' + money(discount)]] : []),
           ].map(([k, val]) => [
             <dt key={k} className="text-[#697482]">{k}</dt>,
             <dd key={k + 'v'} className="font-medium text-[#152536] text-right whitespace-nowrap">{val}</dd>,
@@ -218,6 +205,7 @@ export default function CartPage({ v }: { v: V }) {
               </div>
               <button type="button" onClick={openAreaPicker} className="font-semibold text-[#e95c25] text-[12px] cursor-pointer">Change</button>
             </div>
+            {!items.length && <p className="leading-[1.5] text-[#697482] text-[14px]">{error ? 'We couldn’t load your cart.' : data ? 'Your cart is empty.' : 'Loading your cart…'}</p>}
             {active.map(g => {
               const gi = items.filter(x => x.group === g.key)
               return (
@@ -233,11 +221,11 @@ export default function CartPage({ v }: { v: V }) {
                     <div key={x.id} className="flex flex-col gap-[18px]">
                       <div className="bg-[#e9ecf0] h-px w-full" />
                       <div className={`flex items-start py-[8px] ${m ? 'gap-[12px]' : 'gap-[20px]'}`}>
-                        <Link to="/product" className="shrink-0">
-                          <img alt={x.name} src={`${A}/${x.img}`} className={`object-cover rounded-[12px] ${m ? 'h-[82px] w-[78px]' : 'size-[100px]'}`} />
+                        <Link to={`/product/${x.id}`} className="shrink-0">
+                          <img alt={x.name} src={x.img} className={`object-cover rounded-[12px] ${m ? 'h-[82px] w-[78px]' : 'size-[100px]'}`} />
                         </Link>
                         <div className="flex flex-1 flex-col gap-[10px] min-w-0">
-                          <Link to="/product" className={`font-semibold text-[#152536] ${m ? 'text-[13px] leading-[20px]' : 'text-[15px] leading-[23px]'}`}>{x.name}</Link>
+                          <Link to={`/product/${x.id}`} className={`font-semibold text-[#152536] ${m ? 'text-[13px] leading-[20px]' : 'text-[15px] leading-[23px]'}`}>{x.name}</Link>
                           <p className="leading-[1.5] text-[#697482] text-[12px]">{x.sub}</p>
                           <p className="leading-[1.5] text-[#697482] text-[12px]">{money(x.price)} each</p>
                           <div className="flex items-center justify-between">

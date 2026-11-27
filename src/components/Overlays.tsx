@@ -1,9 +1,11 @@
 import { useEffect } from 'react'
 import { AREAS, closeAreaPicker, setArea, useStore } from '../lib/store'
+import { refreshAll, useApiDown } from '../lib/api'
 
-// Mounted once in App: toasts + the "Deliver to" area picker.
+// Mounted once in App: toasts, the "Deliver to" area picker, and the API-down banner.
 export default function Overlays() {
   const { picker, toasts, area } = useStore((s) => s)
+  const down = useApiDown()
   useEffect(() => {
     if (!picker) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeAreaPicker()
@@ -12,6 +14,12 @@ export default function Overlays() {
   }, [picker])
   return (
     <>
+      {down && (
+        <div role="alert" className="fixed inset-x-0 top-0 z-40 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 bg-[#b42318] px-4 py-3 text-center text-[13px] leading-[normal] text-white">
+          <span><strong className="font-semibold">Can’t reach the Nexora server.</strong> Products, your cart and orders can’t load right now.</span>
+          <button type="button" onClick={refreshAll} className="rounded-[8px] bg-white px-3 py-1.5 font-semibold text-[#b42318]">Try again</button>
+        </div>
+      )}
       {picker && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#152536]/40 p-4" onClick={closeAreaPicker}>
           <div role="dialog" aria-modal="true" aria-labelledby="area-title" className="w-full max-w-[400px] rounded-[16px] bg-white p-6 shadow-[0px_16px_40px_0px_rgba(21,37,54,0.18)]" onClick={(e) => e.stopPropagation()}>

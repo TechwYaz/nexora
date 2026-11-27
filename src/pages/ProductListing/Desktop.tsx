@@ -1,11 +1,9 @@
-import { useState } from 'react'
-import { Nav, Footer, ProductGrid, CategoryChips, Pagination, Intro, Toolbar, Chip, footnote, useListing, categories, brands, PRICE_MAX, type Listing } from './parts'
+import { Nav, Footer, ProductGrid, CategoryChips, Pagination, Intro, Toolbar, Chip, footnote, useListing, categories, PRICE_MAX, type Listing } from './parts'
 import { egp } from '../../lib/money'
 
 const Divider = () => <div className="bg-[#e9ecf0] h-px w-full" />
 const H = ({ children }: { children: React.ReactNode }) => <p className="font-bold leading-[1.2] text-[#152536] text-[15px]">{children}</p>
 
-const counts = [128, 42, 18, 36, 32]
 const Box = ({ on, onClick, children, className = 'block leading-[32px] text-left' }: { on: boolean; onClick: () => void; children: React.ReactNode; className?: string }) => (
   <button type="button" role="checkbox" aria-checked={on} onClick={onClick} className={className}>{on ? '☑' : '□'} {children}</button>
 )
@@ -24,7 +22,7 @@ function Sidebar({ L }: { L: Listing }) {
       <Divider />
       <H>Category</H>
       <div className="text-[#152536] text-[12px] w-full">
-        {categories.map((c, i) => <Box key={c} on={L.cats.includes(i)} onClick={() => L.toggleCat(i)}>{c} ({counts[i]})</Box>)}
+        {categories.map((c, i) => <Box key={c} on={L.cats.includes(i)} onClick={() => L.toggleCat(i)}>{c} ({L.counts[i] ?? 0})</Box>)}
       </div>
       <Divider />
       <H>Price range</H>
@@ -46,7 +44,7 @@ function Sidebar({ L }: { L: Listing }) {
       <Divider />
       <H>Brand</H>
       <div className="text-[#152536] text-[12px] w-full">
-        {brands.map(b => <Box key={b} on={L.brandSel.includes(b)} onClick={() => L.setBrands(L.brandSel.includes(b) ? L.brandSel.filter(x => x !== b) : [...L.brandSel, b])}>{b}</Box>)}
+        {L.brands.map(b => <Box key={b} on={L.brandSel.includes(b)} onClick={() => L.setBrands(L.brandSel.includes(b) ? L.brandSel.filter(x => x !== b) : [...L.brandSel, b])}>{b}</Box>)}
       </div>
       <Divider />
       <p className="leading-[1.5] text-[#152536] text-[12px]">
@@ -57,11 +55,10 @@ function Sidebar({ L }: { L: Listing }) {
 }
 
 export default function Desktop() {
-  const [cart, setCart] = useState(5)
-  const L = useListing('desktop', { stock: false })
+  const L = useListing({ stock: false })
   return (
     <div className="bg-white flex flex-col w-full">
-      <Nav v="desktop" cart={cart} />
+      <Nav v="desktop" />
       <main className="flex flex-col gap-[32px] items-start pb-[64px] pt-[32px] px-[64px] max-w-[1440px] mx-auto w-full">
         <Intro v="desktop" />
         <CategoryChips L={L} />
@@ -69,7 +66,7 @@ export default function Desktop() {
           <Sidebar L={L} />
           <div className="flex flex-1 flex-col gap-[20px] min-w-px">
             <Toolbar L={L} />
-            <ProductGrid L={L} v="desktop" cols="grid-cols-3 gap-[20px]" onAdd={() => setCart(c => c + 1)} />
+            <ProductGrid L={L} v="desktop" cols="grid-cols-3 gap-[20px]" />
             <Pagination L={L} />
             <p className="leading-[1.5] text-[#697482] text-[12px]">{footnote}</p>
           </div>

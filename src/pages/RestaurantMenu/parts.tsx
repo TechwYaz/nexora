@@ -1,36 +1,24 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { egp } from '../../lib/money'
 import { useDeliveryArea, openAreaPicker, toast } from '../../lib/store'
+import { useApi } from '../../lib/api'
+import { lineFor, setProductQty, useCart, type CartData } from '../../lib/cart'
+import { CartCount } from '../../components/CartCount'
 
 // d = Desktop 1440 frame, t = Tablet 834 frame, m = Mobile 390 frame
 export type Bp = 'd' | 't' | 'm'
 
 const A = '/assets/restaurant-menu'
-const img = (ref: string) => `/img/${ref}.webp`
 
-type Dish = { id: string; name: string; desc: string; tag: string; price: number; img: string; mimg: string }
+type Dish = { id: string; name: string; desc: string; tag: string; price: number; img: string }
 type Group = { title: string; copy: string; dishes: Dish[] }
-
-const GROUPS: Group[] = [
-  { title: 'Signature bowls', copy: 'Your feel-good favorites, made fresh to order.', dishes: [
-    { id: 'harvest', name: 'Harvest grain bowl', desc: 'Roasted chickpeas, sweet potato, avocado, brown rice & lemon tahini.', tag: 'Brown rice · Lemon tahini', price: 625, img: '45b460c92a08bf35ab8250321ebd779d0fe0713e', mimg: '45b460c92a08bf35ab8250321ebd779d0fe0713e' },
-    { id: 'med', name: 'Mediterranean bowl', desc: 'Crispy falafel, hummus, cucumber, quinoa, pickled onion & herb dressing.', tag: 'Vegetarian · 580 cal', price: 575, img: '43f47748a7ad2cea1f5d874bff9e48419fc226a2', mimg: 'c81515037c11472a542d0a87f536a6ce14b9fb87' },
-  ] },
-  { title: 'Fresh salads', copy: 'Crisp greens, generous toppings, house-made dressings.', dishes: [
-    { id: 'kale', name: 'Kale chicken Caesar', desc: 'Grilled chicken, baby kale, parmesan, sourdough croutons & Caesar dressing.', tag: 'Protein rich · 490 cal', price: 598, img: '64f5a1457bba71f96f04636c71180ad05a0ee9a1', mimg: 'bd3d9dfd3c20377ee2804b21b574538c6a323e91' },
-    { id: 'green', name: 'The all-green salad', desc: 'Baby spinach, avocado, edamame, cucumber, seeds & green goddess dressing.', tag: 'Vegan · 410 cal', price: 525, img: 'a54137da75a2cf8a573c18d12432c5d430453eee', mimg: 'c9418cbce2f7715c15ea86219fec41f117eace53' },
-  ] },
-  { title: 'Something on the side', copy: 'A little extra deliciousness.', dishes: [
-    { id: 'hummus', name: 'Hummus & warm pita', desc: 'Creamy chickpea hummus, extra virgin olive oil and warm whole-wheat pita.', tag: 'Vegetarian · 320 cal', price: 225, img: '94db5d494b3f319c41aed9bad32a7577f04fe8d5', mimg: '02b1f5ca2fcbe90743cd00f67538289fd70c07f6' },
-    { id: 'soup', name: 'Roasted tomato soup', desc: 'Slow-roasted tomatoes, basil & a swirl of olive oil. Served with sourdough.', tag: 'Vegan · 240 cal', price: 275, img: 'd4023aa847884dd2d7b78c76e343eb5e16ba7055', mimg: '904f015aa28fe529d6bd198bbf39bbd669faea08' },
-  ] },
-  { title: 'Drinks', copy: 'Freshly squeezed, perfectly refreshing.', dishes: [
-    { id: 'lemonade', name: 'House lemonade', desc: 'Fresh lemon, a touch of honey and filtered water. Served chilled.', tag: 'Freshly made · 355 ml', price: 175, img: 'dbc162dabffc8d2b4fe505663e3e106bb1c66172', mimg: '2f4e1c62710c96f4fb14b34659b30bfaace03874' },
-    { id: 'water', name: 'Sparkling mineral water', desc: 'Crisp, naturally sparkling mineral water in a chilled glass bottle.', tag: 'Unsweetened · 330 ml', price: 125, img: '8bdaddf0e2efd5be710ac263e266a389c64585c0', mimg: 'b3e4142c8f8cc57075aa7064d7a7a779ad5e8caf' },
-  ] },
-]
-const DISHES = GROUPS.flatMap((g) => g.dishes)
+/** Response of GET /restaurants/:id (plain /food asks for /restaurants/featured) */
+type Restaurant = {
+  id: string; name: string; img: string; cuisine: string; rating: string; time: string; deliveryFee: number
+  hours: string; address: string; distance: string; promo?: string; allergyNote?: string; groups: Group[]
+}
+const feeText = (r: Restaurant) => (r.deliveryFee ? `${egp(r.deliveryFee)} delivery` : 'Free delivery')
 
 const pad = { d: 'px-[64px]', t: 'px-[32px]', m: 'px-[20px]' }
 const ink = 'text-[#152536]'
@@ -85,7 +73,7 @@ function Nav({ bp }: { bp: Bp }) {
   )
   const actions = (
     <p className={`${ink} shrink-0 text-[12px] font-medium leading-[normal] whitespace-pre`}>
-      <Link to="/account/settings">Account</Link>{'     '}<Link to="/account/settings" onClick={() => toast('Order history is coming soon')}>Orders</Link>{'     '}<Link to="/cart">Cart · 5</Link>
+      <Link to="/account/settings">Account</Link>{'     '}<Link to="/account/settings" onClick={() => toast('Order history is coming soon')}>Orders</Link>{'     '}<Link to="/cart">Cart · <CartCount /></Link>
     </p>
   )
   const sep = bp === 'm' ? '    ' : '       '
@@ -152,28 +140,29 @@ function DishCard({ dish, bp, qty, setQty }: { dish: Dish; bp: Bp; qty: number; 
           <Stepper qty={qty} onChange={setQty} name={dish.name} />
         </div>
       </div>
-      <img src={img(bp === 'm' ? dish.mimg : dish.img)} alt={dish.name} className={`shrink-0 object-cover rounded-[12px] ${bp === 'm' ? 'w-[96px] h-[112px]' : 'w-[108px] h-[124px]'}`} />
+      <img src={dish.img} alt={dish.name} className={`shrink-0 object-cover rounded-[12px] ${bp === 'm' ? 'w-[96px] h-[112px]' : 'w-[108px] h-[124px]'}`} />
     </div>
   )
 }
 
-function Basket({ cart, setQty }: { cart: Record<string, number>; setQty: (id: string, n: number) => void }) {
-  const items = DISHES.filter((d) => cart[d.id] > 0)
-  const subtotal = items.reduce((s, d) => s + d.price * cart[d.id], 0)
+function Basket({ r, qty, setQty }: { r: Restaurant; qty: (id: string) => number; setQty: (id: string, n: number) => void }) {
+  const DISHES = r.groups.flatMap((g) => g.dishes)
+  const items = DISHES.filter((d) => qty(d.id) > 0)
+  const subtotal = items.reduce((s, d) => s + d.price * qty(d.id), 0)
   const divider = <div className="h-px bg-[#e9ecf0]" />
   return (
     <aside className="flex flex-col gap-[18px] p-[23px] border border-[#e9ecf0] rounded-[16px]">
-      <h2 className={`${ink} text-[20px] font-bold leading-[24px]`}>Your Green Bowl order</h2>
-      <p className={`${mute} text-[12px] leading-[18px]`}>Delivery · 15–25 min · Free delivery</p>
+      <h2 className={`${ink} text-[20px] font-bold leading-[24px]`}>Your {r.name} order</h2>
+      <p className={`${mute} text-[12px] leading-[18px]`}>Delivery · {r.time} · {feeText(r)}</p>
       {divider}
       {items.length === 0 && <p className={`${mute} text-[13px] leading-[19.5px]`}>Your basket is empty.</p>}
       {DISHES.map((d) => (
-        <div key={d.id} className={cart[d.id] > 0 ? 'contents' : 'hidden'}>
+        <div key={d.id} className={qty(d.id) > 0 ? 'contents' : 'hidden'}>
           <p className={`${ink} text-[14px] font-semibold leading-[21px]`}>{d.name}</p>
           <p className={`${mute} text-[12px] leading-[18px]`}>{d.tag}</p>
           <div className="flex items-center justify-between">
-            <Stepper qty={cart[d.id]} onChange={(n) => setQty(d.id, n)} />
-            <p className={`${ink} text-[16px] font-semibold leading-[normal] whitespace-nowrap`}>{egp(d.price * cart[d.id])}</p>
+            <Stepper qty={qty(d.id)} onChange={(n) => setQty(d.id, n)} />
+            <p className={`${ink} text-[16px] font-semibold leading-[normal] whitespace-nowrap`}>{egp(d.price * qty(d.id))}</p>
           </div>
         </div>
       ))}
@@ -189,9 +178,14 @@ function Basket({ cart, setQty }: { cart: Record<string, number>; setQty: (id: s
 }
 
 export function Page({ bp }: { bp: Bp }) {
-  const [cart, setCart] = useState<Record<string, number>>({ harvest: 1 })
-  const [active, setActive] = useState(GROUPS[0].title)
-  const setQty = (id: string, n: number) => setCart((c) => ({ ...c, [id]: Math.max(0, n) }))
+  const { id = 'featured' } = useParams()
+  const { data: r, error } = useApi<Restaurant>(`restaurants/${id}`)
+  const cart: CartData | undefined = useCart().data
+  const qty = (dishId: string) => lineFor(cart, dishId)?.qty ?? 0
+  const [picked, setActive] = useState<string>()
+  const GROUPS = r?.groups ?? []
+  const active = picked ?? GROUPS[0]?.title
+  const setQty = (id: string, n: number) => void setProductQty(cart, id, Math.max(0, n)).catch(() => {})
   const gid = (i: number) => `rm-${bp}-group-${i}`
   const go = (i: number) => { setActive(GROUPS[i].title); document.getElementById(gid(i))?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
 
@@ -202,35 +196,36 @@ export function Page({ bp }: { bp: Bp }) {
           <h2 className={`${ink} text-[24px] font-bold leading-[28.8px]`}>{g.title}</h2>
           <p className={`${mute} text-[13px] leading-[19.5px]`}>{g.copy}</p>
           <div className={`grid gap-[16px] ${bp === 'm' ? 'grid-cols-1' : 'grid-cols-2'}`}>
-            {g.dishes.map((d) => <DishCard key={d.id} dish={d} bp={bp} qty={cart[d.id] ?? 0} setQty={(n) => setQty(d.id, n)} />)}
+            {g.dishes.map((d) => <DishCard key={d.id} dish={d} bp={bp} qty={qty(d.id)} setQty={(n) => setQty(d.id, n)} />)}
           </div>
         </section>
       ))}
-      <p className={`${mute} text-[11px] leading-[16.5px]`}>Please tell us about any allergies before ordering. Our kitchen handles nuts, dairy, gluten and sesame.</p>
+      {r?.allergyNote && <p className={`${mute} text-[11px] leading-[16.5px]`}>{r.allergyNote}</p>}
     </div>
   )
-  const basket = <Basket cart={cart} setQty={setQty} />
+  if (!r) return <div className="bg-white min-w-0"><Nav bp={bp} /><p className={`${mute} text-center text-[14px] py-[120px]`}>{error ? 'We couldn’t load this restaurant.' : 'Loading…'}</p><Footer bp={bp} /></div>
+  const basket = <Basket r={r} qty={qty} setQty={setQty} />
 
   return (
     <div className="bg-white min-w-0">
       <Nav bp={bp} />
       <main className={`max-w-[1440px] mx-auto flex flex-col ${pad[bp]} ${bp === 'm' ? 'gap-[24px] pt-[24px] pb-[40px]' : 'gap-[32px] pt-[32px] pb-[64px]'}`}>
-        <p className={`${mute} text-[12px] leading-[18px]`}><Link to="/">Home</Link> / <Link to="/food">Restaurants</Link> / Green Bowl Kitchen</p>
-        <img src={img('45b460c92a08bf35ab8250321ebd779d0fe0713e')} alt="Green Bowl Kitchen" className={`w-full object-cover rounded-[20px] ${bp === 'm' ? 'h-[200px]' : 'h-[280px]'}`} />
+        <p className={`${mute} text-[12px] leading-[18px]`}><Link to="/">Home</Link> / <Link to="/food">Restaurants</Link> / {r.name}</p>
+        <img src={r.img} alt={r.name} className={`w-full object-cover rounded-[20px] ${bp === 'm' ? 'h-[200px]' : 'h-[280px]'}`} />
         <div className="flex flex-col gap-[14px]">
           <div className="flex items-center justify-between">
-            <h1 className={`${ink} flex-1 min-w-0 font-bold ${bp === 'm' ? 'text-[28px] leading-[33.6px]' : 'text-[36px] leading-[43.2px]'}`}>Green Bowl Kitchen</h1>
+            <h1 className={`${ink} flex-1 min-w-0 font-bold ${bp === 'm' ? 'text-[28px] leading-[33.6px]' : 'text-[36px] leading-[43.2px]'}`}>{r.name}</h1>
             <SaveChip />
           </div>
-          <p className={`${mute} text-[14px] leading-[21px]`}>Healthy · Bowls · Salads · Fresh & feel-good</p>
+          <p className={`${mute} text-[14px] leading-[21px]`}>{r.cuisine}</p>
           <div className="flex flex-wrap gap-[12px]">
-            <Chip active>★ 4.9 (860+)</Chip><Chip>◷ 15–25 min</Chip><Chip>Free delivery</Chip><Chip>Open until 9 PM</Chip>
+            <Chip active>★ {r.rating}</Chip><Chip>◷ {r.time}</Chip><Chip>{feeText(r)}</Chip><Chip>{r.hours}</Chip>
           </div>
-          <p className={`${mute} text-[12px] leading-[18px]`}>24 Fawzy Moaz St, Smouha · 1.3 km away · <button type="button" onClick={() => toast('Green Bowl Kitchen · Open daily until 9 PM · 24 Fawzy Moaz St, Smouha')}>Restaurant info ⓘ</button></p>
+          <p className={`${mute} text-[12px] leading-[18px]`}>{r.address} · {r.distance} · <button type="button" onClick={() => toast(`${r.name} · ${r.hours} · ${r.address}`)}>Restaurant info ⓘ</button></p>
         </div>
-        <div className="p-[18px] rounded-[12px] bg-[#edf4ed]">
-          <p className="text-[#347658] text-[13px] font-semibold leading-[19.5px]">Fresh, local, and made for you. Free delivery on your Green Bowl order.</p>
-        </div>
+        {r.promo && <div className="p-[18px] rounded-[12px] bg-[#edf4ed]">
+          <p className="text-[#347658] text-[13px] font-semibold leading-[19.5px]">{r.promo}</p>
+        </div>}
         {bp !== 'd' && (
           <div className="flex flex-wrap gap-[8px]">
             {GROUPS.map((g, i) => <Chip key={g.title} active={active === g.title} onClick={() => go(i)}>{g.title}</Chip>)}

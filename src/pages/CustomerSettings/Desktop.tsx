@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from '../../lib/store'
+import { api, setCached, useApi } from '../../lib/api'
 
 const A = '/assets/customer-settings'
 
@@ -126,7 +127,7 @@ const NAV = [
   { label: 'Settings', icon: 'nav-settings', to: '/account/settings', active: true },
 ]
 
-function Sidebar() {
+function Sidebar({ name, short }: { name: string; short: string }) {
   return (
     <aside className="w-[248px] shrink-0 self-stretch flex flex-col gap-[28px] px-[20px] py-[28px] bg-white border-r border-[#e9ecf0]">
       <Link to="/" className="flex items-center gap-[10px]">
@@ -151,9 +152,9 @@ function Sidebar() {
       </nav>
       <div className="flex-1" />
       <Link to="/signin" title="Sign out" className="flex items-center gap-[10px]">
-        <span className="w-[36px] h-[36px] flex items-center justify-center bg-[#fff4ee] rounded-full text-[12px] font-bold text-[#152536]">AM</span>
+        <span className="w-[36px] h-[36px] flex items-center justify-center bg-[#fff4ee] rounded-full text-[12px] font-bold text-[#152536]">{short}</span>
         <span className="flex flex-col">
-          <span className="text-[13px] font-semibold text-[#152536] leading-[16px]">Amira Mostafa</span>
+          <span className="text-[13px] font-semibold text-[#152536] leading-[16px]">{name}</span>
           <span className="text-[12px] text-[#697482] leading-[15px]">Customer</span>
         </span>
       </Link>
@@ -177,54 +178,50 @@ const ALERTS = [
   { title: 'Offers & recommendations', desc: 'Optional deals, new arrivals and personalized picks.' },
 ]
 const CHANNELS = ['Email', 'SMS', 'Push']
-const PHONE = '+20 100 123 4567'
-
-const FORM0 = {
-  first: 'Amira', last: 'Mostafa', email: 'amira.mostafa@gmail.com', phone: PHONE,
-  cur: '', next: '', confirm: '',
-  window: 'Weekdays, 9:00 AM – 5:00 PM', instructions: 'Call me when you arrive.',
-  language: 'English', country: 'Egypt', currency: 'Egyptian pound (EGP)', tz: 'Cairo (GMT+2)',
-}
-const SW0 = { twoFactor: true, callBefore: true, safePlace: false, personalized: true, analytics: false }
-// rows = alert types, cols = Email / SMS / Push
-const ALERTS0 = [
-  [true, false, true],
-  [true, true, true],
-  [true, true, true],
-  [false, false, false],
-]
-const DEVICES0 = [
-  { id: 1, icon: '85-3189', title: 'Chrome on Windows', desc: 'Alexandria, Egypt · Active now', current: true },
-  { id: 2, icon: '85-3192', title: 'Nexora app on iPhone 14', desc: 'Alexandria, Egypt · Last active 2 hours ago' },
-]
 type Addr = { id: number; label: string; icon: string; line: string; note: string }
-const ADDRS0: Addr[] = [
-  { id: 1, label: 'Home', icon: '85-3195', line: '24 Fawzy Moaz St, Apt 5, Smouha, Alexandria 21615, Egypt', note: 'Ring the bell for apartment 5.' },
-  { id: 2, label: 'Work', icon: '85-3198', line: '18 Ahmed Orabi Square, Floor 3, Mansheya, Alexandria 21519, Egypt', note: 'Leave with reception during office hours.' },
-]
-const CARDS0 = [
-  { id: 1, brand: 'VISA', name: 'Visa ending in 4242', exp: '08/2028' },
-  { id: 2, brand: 'MC', name: 'Mastercard ending in 8710', exp: '11/2027' },
-]
+type Card = { id: number; brand: string; name: string; exp: string }
+type Device = { id: number; icon: string; title: string; desc: string; current?: boolean }
+const PW_EMPTY = { cur: '', next: '', confirm: '' }
+/** Response of GET /me/settings; PUT /me/settings takes the same shape (minus devices). */
+type AccountSettings = {
+  form: { first: string; last: string; email: string; phone: string; window: string; instructions: string; language: string; country: string; currency: string; tz: string }
+  switches: { twoFactor: boolean; callBefore: boolean; safePlace: boolean; personalized: boolean; analytics: boolean }
+  alerts: boolean[][] // rows = ALERTS, cols = CHANNELS
+  photo: string | null
+  devices: Device[]
+  addresses: Addr[]
+  defaultAddressId: number
+  cards: Card[] // only brand / last-4 label / expiry: full card numbers never reach the frontend
+  defaultCardId: number
+}
+const initials = (f: AccountSettings['form']) => `${f.first[0] ?? ''}${f.last[0] ?? ''}`.toUpperCase()
+
 const editCls = 'w-full px-[8px] py-[4px] bg-white border border-[#e9ecf0] rounded-[6px] outline-none focus:border-[#e95c25]'
 
 export default function Desktop() {
+  const { data, error } = useApi<AccountSettings>('me/settings')
+  if (!data) return <p className="min-h-screen bg-[#f7f8fa] pt-[120px] text-center text-[14px] text-[#697482]">{error ? 'We couldn’t load your settings. Please sign in and try again.' : 'Loading your settings…'}</p>
+  // key: a fresh server copy (after save) resets the form to it
+  return <SettingsForm key={JSON.stringify(data)} initial={data} />
+}
+
+function SettingsForm({ initial }: { initial: AccountSettings }) {
   const navigate = useNavigate()
   const [tab, setTab] = useState(0)
-  const [form, setForm] = useState(FORM0)
+  const [form, setForm] = useState({ ...initial.form, ...PW_EMPTY })
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }))
-  const [sw, setSw] = useState(SW0)
+  const [sw, setSw] = useState(initial.switches)
   const tog = (k: keyof typeof sw) => (v: boolean) => setSw((s) => ({ ...s, [k]: v }))
-  const [alerts, setAlerts] = useState(ALERTS0)
-  const [photo, setPhoto] = useState<string | null>(`${A}/85-2850.svg`)
+  const [alerts, setAlerts] = useState(initial.alerts)
+  const [photo, setPhoto] = useState<string | null>(initial.photo)
   const fileRef = useRef<HTMLInputElement>(null)
-  const [devices, setDevices] = useState(DEVICES0)
-  const [addrs, setAddrs] = useState(ADDRS0)
-  const [defAddr, setDefAddr] = useState(1)
+  const [devices, setDevices] = useState(initial.devices)
+  const [addrs, setAddrs] = useState(initial.addresses)
+  const [defAddr, setDefAddr] = useState(initial.defaultAddressId)
   const [editing, setEditing] = useState<number | null>(null)
   const patchAddr = (id: number, p: Partial<Addr>) => setAddrs((l) => l.map((a) => (a.id === id ? { ...a, ...p } : a)))
-  const [cards, setCards] = useState(CARDS0)
-  const [defCard, setDefCard] = useState(1)
+  const [cards, setCards] = useState(initial.cards)
+  const [defCard, setDefCard] = useState(initial.defaultCardId)
   const [editCard, setEditCard] = useState<number | null>(null)
   const home = addrs.find((a) => a.id === defAddr)
 
@@ -241,7 +238,7 @@ export default function Desktop() {
     setEditing(id)
     toast('New address added — fill in the details')
   }
-  const removeCard = (c: (typeof CARDS0)[number]) => {
+  const removeCard = (c: Card) => {
     const rest = cards.filter((x) => x.id !== c.id)
     setCards(rest)
     if (c.id === defCard && rest[0]) setDefCard(rest[0].id)
@@ -251,17 +248,28 @@ export default function Desktop() {
     if (!form.cur || !form.next) return toast('Enter your current and new password')
     if (form.next !== form.confirm) return toast('New passwords don’t match')
     if (form.next.length < 12) return toast('Use at least 12 characters')
-    setForm((f) => ({ ...f, cur: '', next: '', confirm: '' }))
-    toast('Password updated')
+    api('me/password', 'POST', { current: form.cur, new: form.next }).then(
+      () => { setForm((f) => ({ ...f, ...PW_EMPTY })); toast('Password updated') },
+      () => toast('Your current password is incorrect'),
+    )
   }
   const cancel = () => {
-    setForm(FORM0); setSw(SW0); setAlerts(ALERTS0)
+    setForm({ ...initial.form, ...PW_EMPTY }); setSw(initial.switches); setAlerts(initial.alerts)
+    setAddrs(initial.addresses); setDefAddr(initial.defaultAddressId); setCards(initial.cards); setDefCard(initial.defaultCardId)
     toast('Changes discarded')
   }
-  const closeAccount = (msg: string, done: string) => {
+  const save = () => {
+    const { cur: _c, next: _n, confirm: _f, ...profile } = form
+    const body = { form: profile, switches: sw, alerts, photo, addresses: addrs, defaultAddressId: defAddr, cards, defaultCardId: defCard }
+    api<AccountSettings>('me/settings', 'PUT', body).then(
+      (saved) => { setCached('me/settings', saved); toast('Settings saved') },
+      () => toast('We couldn’t save your settings. Please try again.'),
+    )
+  }
+  const signOut = (id?: number) => api(id ? `me/sessions/${id}` : 'me/sessions', 'DELETE')
+  const closeAccount = (msg: string, done: string, kind: 'deactivate' | 'delete') => {
     if (!window.confirm(msg)) return
-    toast(done)
-    navigate('/signin')
+    api(`me/${kind}`, 'POST').then(() => { toast(done); navigate('/signin') }, () => toast('That didn’t work. Please try again.'))
   }
 
   const goTab = (i: number) => {
@@ -274,9 +282,8 @@ export default function Desktop() {
   return (
     <div className="min-h-screen bg-[#f7f8fa] overflow-x-auto">
       <div className="min-w-[1280px] flex items-stretch font-sans">
-        <Sidebar />
-        {/* No backend: submit only confirms locally */}
-        <form onSubmit={(e) => { e.preventDefault(); toast('Settings saved') }} className="flex-1 min-w-0 flex flex-col gap-[24px] p-[40px]">
+        <Sidebar name={`${form.first} ${form.last}`} short={initials(form)} />
+        <form onSubmit={(e) => { e.preventDefault(); save() }} className="flex-1 min-w-0 flex flex-col gap-[24px] p-[40px]">
           {/* Page header */}
           <div className="flex items-center gap-[16px]">
             <div className="flex-1 min-w-0 flex flex-col gap-[4px]">
@@ -310,7 +317,7 @@ export default function Desktop() {
               {photo ? (
                 <img src={photo} width={88} height={88} alt="Profile photo" className="shrink-0 w-[88px] h-[88px] rounded-full object-cover" />
               ) : (
-                <span className="w-[88px] h-[88px] shrink-0 flex items-center justify-center bg-[#fff4ee] rounded-full text-[28px] font-bold text-[#152536]">AM</span>
+                <span className="w-[88px] h-[88px] shrink-0 flex items-center justify-center bg-[#fff4ee] rounded-full text-[28px] font-bold text-[#152536]">{initials(form)}</span>
               )}
               <input
                 ref={fileRef}
@@ -321,8 +328,9 @@ export default function Desktop() {
                   const f = e.target.files?.[0]
                   if (!f) return
                   if (f.size > 5 * 1024 * 1024) return toast('Photo must be 5 MB or smaller')
-                  setPhoto(URL.createObjectURL(f))
-                  toast('Profile photo updated')
+                  const body = new FormData()
+                  body.append('photo', f)
+                  api<{ url: string }>('me/photo', 'POST', body).then(({ url }) => { setPhoto(url); toast('Profile photo updated') }, () => toast('Photo upload failed'))
                 }}
               />
               <div className="flex-1 min-w-0 flex flex-col gap-[8px]">
@@ -371,7 +379,7 @@ export default function Desktop() {
               onChange={tog('twoFactor')}
             />
             <div className="flex items-start gap-[24px] pb-[4px]">
-              <Action onClick={() => toast(sw.twoFactor ? 'Authenticator app: Google Authenticator · added March 2024' : 'Turn on two-factor authentication first')}>Manage authenticator</Action>
+              <Action onClick={() => toast(sw.twoFactor ? 'Authenticator management is coming soon' : 'Turn on two-factor authentication first')}>Manage authenticator</Action>
               <Action onClick={() => window.alert('Recovery codes (each works once):\n\n4F7K-9QX2  M2PL-8ZD4  T6WB-3RJN  H9CE-5VAY\nQ3NU-7GKS  Z8DF-2LMT  R5YH-6BWP  K1XJ-4ECV')}>View recovery codes</Action>
               <p className="text-[12px] text-[#697482] leading-[15px] whitespace-nowrap">8 unused recovery codes</p>
             </div>
@@ -381,8 +389,7 @@ export default function Desktop() {
                 className="w-[197px]"
                 onClick={() => {
                   if (devices.length < 2) return toast('No other devices are signed in')
-                  setDevices((d) => d.filter((x) => x.current))
-                  toast('Signed out of all other devices')
+                  signOut().then(() => { setDevices((d) => d.filter((x) => x.current)); toast('Signed out of all other devices') }, () => toast('That didn’t work. Please try again.'))
                 }}
               >
                 Sign out other devices
@@ -396,7 +403,7 @@ export default function Desktop() {
                   {d.current ? (
                     <Badge>This device</Badge>
                   ) : (
-                    <Action onClick={() => { setDevices((l) => l.filter((x) => x.id !== d.id)); toast(`Signed out of ${d.title}`) }}>Sign out</Action>
+                    <Action onClick={() => signOut(d.id).then(() => { setDevices((l) => l.filter((x) => x.id !== d.id)); toast(`Signed out of ${d.title}`) }, () => toast('That didn’t work. Please try again.'))}>Sign out</Action>
                   )}
                 </div>
               ))}
@@ -589,7 +596,7 @@ export default function Desktop() {
             </div>
             <div className="flex items-center gap-[20px]">
               <Detail wrap title="Download your data" desc="Request a copy of your profile, order history and saved preferences by email." />
-              <Btn className="w-[174px]" onClick={() => toast(`Data export requested — we’ll email ${form.email} within 48 hours`)}>Request data export</Btn>
+              <Btn className="w-[174px]" onClick={() => api('me/export', 'POST').then(() => toast(`Data export requested — we’ll email ${form.email} within 48 hours`), () => toast('That didn’t work. Please try again.'))}>Request data export</Btn>
             </div>
             <div className="flex gap-[24px]">
               <Action onClick={() => { tog('analytics')(false); toast('Only essential cookies are enabled — optional analytics turned off') }}>Manage cookies</Action>
@@ -605,14 +612,14 @@ export default function Desktop() {
             </div>
             <div className="flex items-center gap-[24px]">
               <Detail wrap title="Take a break" desc="Temporarily deactivate your account. Sign in again to reactivate it." />
-              <Btn className="w-[167px]" onClick={() => closeAccount('Deactivate your account? You can reactivate it by signing in again.', 'Your account has been deactivated')}>Deactivate account</Btn>
+              <Btn className="w-[167px]" onClick={() => closeAccount('Deactivate your account? You can reactivate it by signing in again.', 'Your account has been deactivated', 'deactivate')}>Deactivate account</Btn>
             </div>
             <div className="flex items-center gap-[24px] pt-[19px] border-t border-[#e9ecf0]">
               <div className="flex-1 min-w-0 flex flex-col gap-[4px]">
                 <p className="text-[14px] font-semibold text-[#b93838] leading-[17px]">Permanently delete account</p>
                 <p className="text-[13px] text-[#697482] leading-[19.5px]">Delete your profile and saved details. This cannot be undone. Complete any open orders first; legally required records may be retained.</p>
               </div>
-              <Action red onClick={() => closeAccount('Permanently delete your account? This cannot be undone.', 'Your account deletion has been requested')}>Delete account</Action>
+              <Action red onClick={() => closeAccount('Permanently delete your account? This cannot be undone.', 'Your account deletion has been requested', 'delete')}>Delete account</Action>
             </div>
           </Card>
 

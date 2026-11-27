@@ -1,6 +1,8 @@
 import { Fragment, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { openAreaPicker, toast, useDeliveryArea } from '../../lib/store'
+import { CartCount } from '../../components/CartCount'
+import { api, apiUrl, refresh } from '../../lib/api'
 
 const A = '/assets/signin'
 // d = desktop 1440 frame, t = tablet 834 frame, m = mobile 390 frame
@@ -51,7 +53,7 @@ function Location() {
 
 const actions = (
   <nav className="font-medium leading-[normal] text-[#152536] text-[12px] shrink-0 whitespace-pre">
-    <Link to="/signin">Account</Link>{'     '}<Link to="/account/settings">Orders</Link>{'     '}<Link to="/cart">Cart · 5</Link>
+    <Link to="/signin">Account</Link>{'     '}<Link to="/account/settings">Orders</Link>{'     '}<Link to="/cart">Cart · <CartCount /></Link>
   </nav>
 )
 
@@ -120,15 +122,25 @@ export function SignInForm() {
   const navigate = useNavigate()
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(false)
-  // Prefilled like the design shows, so the required fields don't silently block submit.
-  const [email, setEmail] = useState('you@example.com')
-  const [password, setPassword] = useState('nexora-demo1')
-  const done = (msg: string) => { toast(msg); navigate('/') }
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
-    // No auth backend exists yet: a valid form submit just returns to home.
-    done('Welcome back!')
+    setBusy(true)
+    setError('')
+    // The server sets the session cookie; api() sends cookies on every later request.
+    api('auth/signin', 'POST', { email, password, remember })
+      .then(() => { void refresh('cart'); toast('Welcome back!'); navigate('/') })
+      .catch(() => setError('That email and password don’t match. Please try again.'))
+      .finally(() => setBusy(false))
   }
+  const forgot = () => {
+    if (!email) return setError('Enter your email first, then tap “Forgot password?”.')
+    api('auth/forgot-password', 'POST', { email }).then(() => toast(`Password reset link sent to ${email}`), () => toast('We couldn’t send the reset link. Please try again.'))
+  }
+  const oauth = (provider: 'google' | 'apple') => { window.location.href = apiUrl(`auth/${provider}`) }
   const outline = 'cursor-pointer bg-white border border-[#e9ecf0] flex h-[46px] items-center justify-center px-[20px] rounded-[10px] w-full font-semibold leading-[normal] text-[#152536] text-[14px]'
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-[24px] w-full">
@@ -157,10 +169,11 @@ export function SignInForm() {
             <input type="checkbox" className="sr-only" checked={remember} onChange={e => setRemember(e.target.checked)} />
             {remember ? '■' : '□'} Remember me
           </label>
-          <button type="button" onClick={() => toast(`Password reset link sent to ${email || 'your email'}`)} className="font-semibold text-[#e95c25] cursor-pointer">Forgot password?</button>
+          <button type="button" onClick={forgot} className="font-semibold text-[#e95c25] cursor-pointer">Forgot password?</button>
         </div>
-        <button type="submit" className="cursor-pointer bg-[#e95c25] border border-[#e95c25] flex h-[46px] items-center justify-center px-[20px] rounded-[10px] w-full font-semibold leading-[normal] text-[14px] text-white">
-          Sign in →
+        {error && <p role="alert" className="text-[#b42318] text-[12px] leading-[1.5]">{error}</p>}
+        <button type="submit" disabled={busy} className="disabled:opacity-60 cursor-pointer bg-[#e95c25] border border-[#e95c25] flex h-[46px] items-center justify-center px-[20px] rounded-[10px] w-full font-semibold leading-[normal] text-[14px] text-white">
+          {busy ? 'Signing in…' : 'Sign in →'}
         </button>
       </div>
       <div className="flex gap-[16px] items-center">
@@ -168,8 +181,8 @@ export function SignInForm() {
         <p className="leading-[normal] text-[#697482] text-[12px]">or</p>
         <div className="bg-[#e9ecf0] flex-1 h-px" />
       </div>
-      <button type="button" onClick={() => done('Signed in with Google')} className={outline}>Continue with Google</button>
-      <button type="button" onClick={() => done('Signed in with Apple')} className={outline}>Continue with Apple</button>
+      <button type="button" onClick={() => oauth('google')} className={outline}>Continue with Google</button>
+      <button type="button" onClick={() => oauth('apple')} className={outline}>Continue with Apple</button>
       <p className="flex flex-wrap gap-[6px] justify-center leading-[normal] text-[13px]">
         <span className="text-[#697482]">New to Nexora?</span>
         <button type="button" onClick={() => toast('Sign up is coming soon')} className="font-semibold text-[#e95c25] cursor-pointer">Create an account</button>

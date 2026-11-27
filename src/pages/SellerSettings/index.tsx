@@ -2,53 +2,32 @@ import { useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { egp } from '../../lib/money'
 import { toast } from '../../lib/store'
+import { api, setCached, useApi } from '../../lib/api'
 
 const A = '/assets/seller-settings'
-const PW = 'password1234' // 12 chars → 12 dots, as in the design
-
-const INITIAL_FIELDS = {
-  companyName: 'Delta Express Logistics',
-  email: 'ops@deltaexpress.com',
-  phone: '+20 100 123 4567',
-  area: 'Alexandria, Cairo, Giza',
-  pickup: '24 Fawzy Moaz St, Smouha',
-  hours: 'Sat–Thu, 8:00 AM – 8:00 PM',
-  currentPw: PW,
-  newPw: PW,
-  confirmPw: PW,
-  twoFactor: '2FA enabled',
-  activity: 'Last login: 2h ago',
-  status: 'Verified',
-  services: 'Bosta, Aramex, Egypt Post',
-  days: 'Mon–Sat',
-  window: '8:00 AM – 8:00 PM',
-  payment: 'COD, Prepaid',
-  weight: 'Up to 50 kg',
-  length: 'Up to 120 cm',
+// Empty form shape; real values come from GET /seller/settings. Password fields are never sent by the server.
+const EMPTY_FIELDS = {
+  companyName: '', email: '', phone: '', area: '', pickup: '', hours: '',
+  currentPw: '', newPw: '', confirmPw: '',
+  twoFactor: '', activity: '', status: '', services: '', days: '', window: '', payment: '', weight: '', length: '',
 }
-type FieldKey = keyof typeof INITIAL_FIELDS
+type Fields = typeof EMPTY_FIELDS
+type FieldKey = keyof Fields
+const PW_KEYS = ['currentPw', 'newPw', 'confirmPw'] as const
 
-const INITIAL_TOGGLES = {
-  zoneAlex: true,
-  zoneCairo: true,
-  zoneDelta: true,
-  zoneUpper: false,
-  pickupNotif: true,
-  outNotif: true,
-  delayNotif: false,
-  require2fa: true,
-  cod: true,
-  signature: true,
+const EMPTY_TOGGLES = {
+  zoneAlex: false, zoneCairo: false, zoneDelta: false, zoneUpper: false,
+  pickupNotif: false, outNotif: false, delayNotif: false, require2fa: false, cod: false, signature: false,
 }
-type ToggleKey = keyof typeof INITIAL_TOGGLES
+type ToggleKey = keyof typeof EMPTY_TOGGLES
+type Toggles = typeof EMPTY_TOGGLES
 
-// Rates in EGP (converted from the design's USD at 1 USD = 50 EGP)
-const ZONES: [ToggleKey, string, string, number][] = [
-  ['zoneAlex', 'Alexandria', 'Same day', 125],
-  ['zoneCairo', 'Cairo & Giza', '1–2 days', 190],
-  ['zoneDelta', 'Delta & Canal', '2–3 days', 220],
-  ['zoneUpper', 'Upper Egypt', '3–5 days', 260],
-]
+/** Response of GET /seller/settings (PUT takes the same `fields` + `toggles`). */
+type SellerSettingsData = {
+  fields: Omit<Fields, (typeof PW_KEYS)[number]>
+  toggles: Toggles
+  zones: { key: ToggleKey; name: string; time: string; rate: number }[] // rate in EGP per kg
+}
 
 const NAV = [
   { label: 'Dashboard', icon: 'nav-dashboard', to: '/', soon: 'Seller dashboard is coming soon' },
@@ -99,8 +78,22 @@ function SwitchRow({ title, desc, on, onChange }: { title: string; desc: string;
 const btnSecondary = 'h-[48px] px-[16px] flex items-center justify-center bg-white border border-[#e9ecf0] rounded-[10px] text-[14px] leading-[normal] font-semibold text-[#152536] whitespace-nowrap'
 
 export default function SellerSettings() {
-  const [fields, setFields] = useState(INITIAL_FIELDS)
-  const [toggles, setToggles] = useState(INITIAL_TOGGLES)
+  const { data, error } = useApi<SellerSettingsData>('seller/settings')
+  // unsaved edits on top of the server values
+  const [fieldEdits, setFieldEdits] = useState<Partial<Fields>>({})
+  const [toggleEdits, setToggleEdits] = useState<Partial<Toggles>>({})
+  const [saving, setSaving] = useState(false)
+  const fields: Fields = { ...EMPTY_FIELDS, ...data?.fields, ...fieldEdits }
+  const toggles: Toggles = { ...EMPTY_TOGGLES, ...data?.toggles, ...toggleEdits }
+  const discard = () => { setFieldEdits({}); setToggleEdits({}) }
+  const save = () => {
+    if (fields.newPw !== fields.confirmPw) return toast('New passwords don’t match')
+    const { currentPw, newPw, confirmPw: _, ...rest } = fields
+    setSaving(true)
+    api<SellerSettingsData>('seller/settings', 'PUT', { fields: rest, toggles, ...(newPw && { password: { current: currentPw, new: newPw } }) })
+      .then(saved => { setCached('seller/settings', saved); discard(); toast('Settings saved') }, () => toast('We couldn’t save your settings. Please try again.'))
+      .finally(() => setSaving(false))
+  }
   const [tab, setTab] = useState(0)
   const cards = useRef<(HTMLElement | null)[]>([])
   const pickers = useRef<(HTMLInputElement | null)[]>([])
@@ -114,7 +107,7 @@ export default function SellerSettings() {
     toast(done)
   }
 
-  const flip = (k: ToggleKey) => setToggles((t) => ({ ...t, [k]: !t[k] }))
+  const flip = (k: ToggleKey) => setToggleEdits((t) => ({ ...t, [k]: !toggles[k] }))
 
   const field = (key: FieldKey, label: string, type = 'text') => (
     <label className="flex flex-col gap-[6px] flex-1 min-w-0 h-[80px]">
@@ -122,7 +115,7 @@ export default function SellerSettings() {
       <input
         type={type}
         value={fields[key]}
-        onChange={(e) => setFields((f) => ({ ...f, [key]: e.target.value }))}
+        onChange={(e) => setFieldEdits((f) => ({ ...f, [key]: e.target.value }))}
         className="w-full h-[48px] px-[14px] bg-white border border-[#e9ecf0] rounded-[10px] text-[15px] leading-[normal] text-[#152536] outline-none focus:border-[#e95c25]"
       />
     </label>
@@ -162,16 +155,16 @@ export default function SellerSettings() {
           </nav>
           <div className="flex-1" />
           <div className="flex items-center gap-[10px]">
-            <span className="flex items-center justify-center w-[36px] h-[36px] bg-[#fff4ee] rounded-full text-[12px] leading-[normal] font-bold text-[#152536]">DE</span>
+            <span className="flex items-center justify-center w-[36px] h-[36px] bg-[#fff4ee] rounded-full text-[12px] leading-[normal] font-bold text-[#152536]">{fields.companyName.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()}</span>
             <span className="flex flex-col">
-              <span className="text-[13px] leading-[normal] font-semibold text-[#152536]">Delta Express</span>
+              <span className="text-[13px] leading-[normal] font-semibold text-[#152536]">{fields.companyName}</span>
               <span className="text-[12px] leading-[normal] text-[#697482]">Shipping partner</span>
             </span>
           </div>
         </aside>
 
-        {/* No backend: submit is prevented; Save only confirms locally */}
-        <form className="flex flex-col gap-[24px] flex-1 min-w-0 p-[40px]" onSubmit={(e) => { e.preventDefault(); toast('Settings saved') }}>
+        <form className="flex flex-col gap-[24px] flex-1 min-w-0 p-[40px]" onSubmit={(e) => { e.preventDefault(); save() }}>
+          {error && <p role="alert" className="text-[#b42318] text-[13px]">We couldn’t load your settings.</p>}
           <header className="flex items-center gap-[16px]">
             <div className="flex flex-col gap-[4px] flex-1 min-w-0">
               <h1 className="text-[28px] leading-[normal] font-bold text-[#152536]">Settings</h1>
@@ -218,7 +211,7 @@ export default function SellerSettings() {
               <span className="flex-1 min-w-0">Rate per kg</span>
               <span className="w-[44px] h-[16px]">Active</span>
             </div>
-            {ZONES.map(([k, zone, time, rate]) => (
+            {(data?.zones ?? []).map(({ key: k, name: zone, time, rate }) => (
               <div key={k} className="flex items-center gap-[16px] py-[14px] border-t border-[#e9ecf0] text-[14px] leading-[normal] text-[#152536]">
                 <span className="flex-1 min-w-0 font-semibold">{zone}</span>
                 <span className="flex-1 min-w-0">{time}</span>
@@ -277,11 +270,11 @@ export default function SellerSettings() {
           </Card>
 
           <div className="flex justify-end gap-[12px]">
-            <button type="button" className={btnSecondary} onClick={() => { setFields(INITIAL_FIELDS); setToggles(INITIAL_TOGGLES); toast('Changes discarded') }}>
+            <button type="button" className={btnSecondary} onClick={() => { discard(); toast('Changes discarded') }}>
               Cancel
             </button>
-            <button type="submit" className="h-[48px] px-[16px] flex items-center justify-center bg-[#e95c25] border border-[#e95c25] rounded-[10px] text-[14px] leading-[normal] font-semibold text-white whitespace-nowrap">
-              Save changes
+            <button type="submit" disabled={saving || !data} className="disabled:opacity-60 h-[48px] px-[16px] flex items-center justify-center bg-[#e95c25] border border-[#e95c25] rounded-[10px] text-[14px] leading-[normal] font-semibold text-white whitespace-nowrap">
+              {saving ? 'Saving…' : 'Save changes'}
             </button>
           </div>
         </form>

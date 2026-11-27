@@ -2,56 +2,24 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { egp } from '../../lib/money'
 import { useDeliveryArea, openAreaPicker, toast } from '../../lib/store'
+import { useApi } from '../../lib/api'
+import { addToCart, useCartCount } from '../../lib/cart'
 
 const A = '/assets/product-listing'
 
-type Base = { img: string; badge: string; name: string; desc: string; rating: number; reviews: string; price: number; was?: number; cat: number; brand: string }
-const bases: Base[] = [
-  { img: `${A}/dbce1.png`, badge: '−20%', name: 'Soundcore Space Q45', desc: 'Wireless noise-canceling headphones', rating: 4.8, reviews: '1.2k', price: 5000, was: 6250, cat: 1, brand: 'Soundcore' },
-  { img: `${A}/12270.png`, badge: '−20%', name: 'Soundcore Liberty 4 NC', desc: 'Adaptive ANC · 50-hour battery', rating: 4.7, reviews: '862', price: 4000, was: 5000, cat: 1, brand: 'Soundcore' },
-  { img: `${A}/3eee5.png`, badge: 'BEST SELLER', name: 'JBL Flip 6 speaker', desc: 'Waterproof · Portable Bluetooth', rating: 4.8, reviews: '2.1k', price: 4498, was: 5622, cat: 1, brand: 'JBL' },
-  { img: `${A}/f0824.png`, badge: 'NEW ARRIVAL', name: 'Amazfit Active 2', desc: 'GPS smartwatch · 10-day battery', rating: 4.6, reviews: '384', price: 5000, cat: 2, brand: 'Amazfit' },
-  { img: `${A}/11ca8.png`, badge: '−20%', name: 'Anker Nano 65W charger', desc: 'USB-C fast charging · 3 ports', rating: 4.8, reviews: '940', price: 2000, was: 2500, cat: 3, brand: 'Anker' },
-  { img: `${A}/50561.png`, badge: 'TOP RATED', name: 'Logitech Pebble Keys 2', desc: 'Slim wireless keyboard · Oat', rating: 4.7, reviews: '512', price: 2000, cat: 4, brand: 'Logitech' },
-]
-export type Product = Base & { id: number; b: number; inStock: boolean; free: boolean }
-
-// shortcut: no backend, so the 128-item catalog (plus 12 items under 4★) is generated from the 6 designed products.
-const catBases = [[], [0, 1, 2], [3], [4], [5]]
-const catTotals = [0, 42, 18, 36, 32]
-const editions = ['Black', 'White', 'Navy', 'Sand', 'Bundle', 'Pro']
-const perCat = catBases.map((bs, c) => Array.from({ length: Math.max(0, catTotals[c] - bs.length) + (c ? 3 : 0) }, (_, j) => {
-  const k = c * 50 + j, b = bs[j % bs.length], base = bases[b]
-  const price = Math.round(base.price * (0.5 + ((k * 53) % 100) / 100) / 50) * 50
-  const low = j >= catTotals[c] - bs.length // the 3 extra per category are rated below 4★
-  const was = k % 3 === 0 ? Math.round(price * 1.25) : undefined
-  return { ...base, b, name: `${base.name} · ${editions[j % editions.length]}`, price, was, badge: was ? '−20%' : ['NEW ARRIVAL', 'TOP RATED', 'BEST SELLER'][k % 3], rating: low ? 3.5 + (j % 5) / 10 : 4 + ((k * 7) % 10) / 10, reviews: String(40 + ((k * 37) % 900)), inStock: !low || j % 2 === 0, free: k % 3 !== 1 } // only sub-4★ items go out of stock, so both default filter sets show 128
-}))
-const rest: Omit<Product, 'id'>[] = []
-for (let i = 0; perCat.some(l => i < l.length); i++) perCat.forEach(l => l[i] && rest.push(l[i]))
-const catalog: Product[] = [...bases.map((p, b) => ({ ...p, b, inStock: true, free: true })), ...rest].map((p, id) => ({ ...p, id }))
-
-// Tablet/mobile frames use their own photos and two different list prices.
-const photos = {
-  tablet: ['7baa1272462a95e3a883ed871986e5286865cb4e', 'bf0dde323edb2afc5cede39ed524a914d1c2a883', 'f1514bfae5e7426de4266455887cbe38b1734159', 'a03a72bfda890e9788ee8eba345bf81408a0f21b', 'dc5efcee602e09e4e3e71b65943794cc1149a75f', 'd0030738594141ecaf65dfca47fb840c73003dd9'],
-  mobile: ['7baa1272462a95e3a883ed871986e5286865cb4e', 'b7a2c884c0db400ad20de21756c1f0ab77379045', 'ed86296491689f20890a8bd3b1ff73a4215899c2', 'cefc17fdf0cf18c3de9dd1ef11697416663edfdc', '3f1be8fae7c4cdace109cc3da58ec8c605e75c16', '7a6baeec3743bd0b9a2482f7b215b77b07a1f2c4'],
-}
-const catalogFor = (v: 'tablet' | 'mobile'): Product[] => catalog.map(p => ({ ...p, img: `/img/${photos[v][p.b]}.webp`, ...(p.id === 0 && { badge: '−33%', was: 7500 }), ...(p.id === 2 && { was: 6498 }) }))
-const catalogs = { desktop: catalog, tablet: catalogFor('tablet'), mobile: catalogFor('mobile') }
+/** One item of GET /products. `cat` is an index into `categories`. */
+export type Product = { id: number; img: string; badge: string; name: string; desc: string; rating: number; reviews: string; price: number; was?: number; cat: number; brand: string; inStock: boolean; free: boolean }
 
 export const categories = ['All electronics', 'Headphones & audio', 'Smartwatches', 'Accessories', 'Computing']
-export const brands = ['Soundcore', 'Anker', 'JBL', 'Logitech', 'Amazfit']
 export const PRICE_MAX = 10000
-const sorts: [string, (a: Product, b: Product) => number][] = [
-  ['Recommended', (a, b) => a.id - b.id],
-  ['Price low–high', (a, b) => a.price - b.price || a.id - b.id],
-  ['Price high–low', (a, b) => b.price - a.price || a.id - b.id],
-  ['Rating', (a, b) => b.rating - a.rating || a.id - b.id],
-]
+// [label, value sent as ?sort=]
+const sorts = [['Recommended', 'recommended'], ['Price low–high', 'price_asc'], ['Price high–low', 'price_desc'], ['Rating', 'rating']] as const
 const PER_PAGE = 6
+/** Response of GET /products?…  The server filters, sorts and pages. `counts[i]` = products in categories[i] (0 = all). */
+type ProductPage = { items: Product[]; total: number; brands: string[]; counts: number[] }
 
 /** All listing state (filters, sort, page) shared by the sidebar/chips/toolbar/grid/pagination of one layout. */
-export function useListing(v: Variant, defaults: { stock: boolean }) {
+export function useListing(defaults: { stock: boolean }) {
   const [cats, setCats] = useState([0])
   const [brandSel, setBrandSel] = useState<string[]>([])
   const [rating, setRating] = useState(true)
@@ -63,14 +31,19 @@ export function useListing(v: Variant, defaults: { stock: boolean }) {
   const [page, setPage] = useState(1)
   // every filter/sort change jumps back to page 1
   const on = <T,>(f: (x: T) => void) => (x: T) => { f(x); setPage(1) }
-  const list = catalogs[v]
-    .filter(p => (cats.includes(0) || cats.includes(p.cat)) && (!brandSel.length || brandSel.includes(p.brand)) && (!rating || p.rating >= 4) && (!stock || p.inStock) && (!free || p.free) && p.price >= min && p.price <= max)
-    .sort(sorts[sort][1])
-  const pages = Math.max(1, Math.ceil(list.length / PER_PAGE))
-  const cur = Math.min(page, pages)
+  const q = new URLSearchParams({ sort: sorts[sort][1], page: String(page), perPage: String(PER_PAGE), minPrice: String(min), maxPrice: String(max) })
+  if (!cats.includes(0)) cats.forEach(c => q.append('cat', String(c)))
+  brandSel.forEach(b => q.append('brand', b))
+  if (rating) q.set('minRating', '4')
+  if (stock) q.set('inStock', 'true')
+  if (free) q.set('freeDelivery', 'true')
+  const { data, loading } = useApi<ProductPage>(`products?${q}`)
+  const total = data?.total ?? 0
+  const pages = Math.max(1, Math.ceil(total / PER_PAGE))
   return {
-    cats, brandSel, rating, stock, free, min, max, sort, sortLabel: sorts[sort][0], page: cur, pages, total: list.length,
-    items: list.slice((cur - 1) * PER_PAGE, cur * PER_PAGE),
+    loading, brands: data?.brands ?? [], counts: data?.counts ?? [],
+    cats, brandSel, rating, stock, free, min, max, sort, sortLabel: sorts[sort][0], page: Math.min(page, pages), pages, total,
+    items: data?.items ?? [],
     setPage,
     setCats: on(setCats), setBrands: on(setBrandSel), setRating: on(setRating), setStock: on(setStock), setFree: on(setFree), setMin: on(setMin), setMax: on(setMax),
     toggleCat: on((i: number) => setCats(c => {
@@ -98,7 +71,8 @@ export function Chip({ active, onClick, children }: { active?: boolean; onClick?
   )
 }
 
-export function Nav({ v, cart }: { v: Variant; cart: number }) {
+export function Nav({ v }: { v: Variant }) {
+  const cart = useCartCount()
   const area = useDeliveryArea()
   const navigate = useNavigate()
   const [menu, setMenu] = useState(false)
@@ -186,19 +160,19 @@ export function Footer({ v }: { v: Variant }) {
   )
 }
 
-export function ProductCard({ p, v, onAdd }: { p: Product; v: Variant; onAdd: () => void }) {
+export function ProductCard({ p, v }: { p: Product; v: Variant }) {
   const m = v === 'mobile'
   return (
     <div className="bg-white flex flex-col overflow-clip relative rounded-[16px] shadow-[0px_4px_16px_0px_rgba(21,37,54,0.03)]">
       {/* inside stroke like Figma: border must not add to card height */}
       <span className="pointer-events-none absolute inset-0 z-10 rounded-[16px] border border-[#e9ecf0]" />
-      <Link to="/product" className={`block ${m ? 'h-[152px]' : 'h-[210px]'} w-full`}>
+      <Link to={`/product/${p.id}`} className={`block ${m ? 'h-[152px]' : 'h-[210px]'} w-full`}>
         <img alt={p.name} className="size-full object-cover" src={p.img} />
       </Link>
       <span className="absolute bg-[#fff0e7] left-[9px] top-[9px] px-[7px] py-[5px] rounded-[5px] font-bold text-[#e95c25] text-[8px] leading-[normal] whitespace-nowrap">{p.badge}</span>
       <div className={`flex flex-col gap-[12px] ${m ? 'p-[12px]' : 'p-[16px]'} w-full`}>
         <div className={`font-semibold text-[#152536] ${m ? 'min-h-[100px]' : 'min-h-[88px]'}`}>
-          <Link to="/product" className={`block leading-[1.5] ${m ? 'text-[12px]' : 'text-[14px]'}`}>{p.name}</Link>
+          <Link to={`/product/${p.id}`} className={`block leading-[1.5] ${m ? 'text-[12px]' : 'text-[14px]'}`}>{p.name}</Link>
           <p className="font-normal leading-[1.5] text-[#697482] text-[11px]">{p.desc}</p>
           <p className="font-normal leading-[1.5] text-[#e95c25] text-[11px]">★ {p.rating.toFixed(1)} ({p.reviews})</p>
         </div>
@@ -207,7 +181,7 @@ export function ProductCard({ p, v, onAdd }: { p: Product; v: Variant; onAdd: ()
             <p className={m ? 'text-[16px]' : 'text-[18px]'}>{egp(p.price)}</p>
             {p.was && <p className={`font-normal line-through text-[#697482] text-[10px]`}>{egp(p.was)}</p>}
           </div>
-          <button type="button" aria-label={`Add ${p.name} to cart`} onClick={() => { onAdd(); toast('Added to cart') }} className="bg-[#e95c25] flex items-center justify-center rounded-[9px] size-[32px] shrink-0 text-[23px] text-white leading-[normal]">+</button>
+          <button type="button" aria-label={`Add ${p.name} to cart`} onClick={() => addToCart(p.id).then(() => toast(`Added ${p.name} to cart`), () => {})} className="bg-[#e95c25] flex items-center justify-center rounded-[9px] size-[32px] shrink-0 text-[23px] text-white leading-[normal]">+</button>
         </div>
       </div>
     </div>
@@ -259,14 +233,15 @@ export function Toolbar({ L }: { L: Listing }) {
   )
 }
 
-export function ProductGrid({ L, v, cols, onAdd }: { L: Listing; v: Variant; cols: string; onAdd: () => void }) {
+export function ProductGrid({ L, v, cols }: { L: Listing; v: Variant; cols: string }) {
+  if (L.loading && !L.items.length) return <p className="w-full py-[48px] text-center text-[13px] text-[#697482]">Loading products…</p>
   if (!L.items.length) return (
     <div className="w-full py-[48px] flex flex-col items-center gap-[12px] text-[13px] text-[#697482]">
       No products match these filters.
       <Chip active onClick={L.reset}>Reset all</Chip>
     </div>
   )
-  return <div className={`grid ${cols} w-full`}>{L.items.map(p => <ProductCard key={p.id} p={p} v={v} onAdd={onAdd} />)}</div>
+  return <div className={`grid ${cols} w-full`}>{L.items.map(p => <ProductCard key={p.id} p={p} v={v} />)}</div>
 }
 
 const PRICE_STEPS = [PRICE_MAX, 7500, 5000, 2500]
@@ -276,7 +251,7 @@ export function CompactFilters({ L }: { L: Listing }) {
   const narrowed = L.min > 0 || L.max < PRICE_MAX
   const count = [!L.cats.includes(0), L.brandSel.length > 0, L.rating, L.stock, L.free, narrowed].filter(Boolean).length
   const brand = L.brandSel.length === 1 ? L.brandSel[0] : null
-  const nextBrand = () => L.setBrands(brand === brands[brands.length - 1] ? [] : [brands[brand ? brands.indexOf(brand) + 1 : 0]])
+  const nextBrand = () => L.setBrands(brand === L.brands[L.brands.length - 1] ? [] : [L.brands[brand ? L.brands.indexOf(brand) + 1 : 0]])
   const summary = [L.cats.includes(0) ? 'All electronics' : L.cats.map(c => categories[c]).join(', '), L.stock && 'In stock', L.rating && '4 stars & up', L.free && 'Free delivery', narrowed && `${egp(L.min)} – ${egp(L.max)}`, brand].filter(Boolean).join(' · ')
   return (
     <div className="flex flex-col gap-[10px] w-full">
@@ -297,7 +272,7 @@ export function ComingSoon({ v }: { v: Variant }) {
   const px = v === 'desktop' ? 'px-[64px] max-w-[1440px] mx-auto' : v === 'tablet' ? 'px-[32px]' : 'px-[20px]'
   return (
     <div className="bg-white flex flex-col w-full min-h-screen">
-      <Nav v={v} cart={5} />
+      <Nav v={v} />
       <main className={`flex-1 flex flex-col gap-[12px] items-start w-full py-[64px] ${px}`}>
         <p className="leading-[1.5] text-[#697482] text-[12px]"><Link to="/">Home</Link> / Fashion</p>
         <h1 className={`font-bold leading-[1.2] text-[#152536] ${v === 'mobile' ? 'text-[28px]' : 'text-[36px]'}`}>Fashion is coming soon</h1>

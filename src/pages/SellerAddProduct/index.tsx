@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { egp } from '../../lib/money'
 import { toast } from '../../lib/store'
+import { api, useApi } from '../../lib/api'
 
 const A = '/assets/seller-add-product'
 // whole pounds after discount
@@ -15,6 +16,8 @@ const NAV = [
 ]
 
 function Sidebar() {
+  // same cached response the seller settings page uses
+  const company = useApi<{ fields: { companyName: string } }>('seller/settings').data?.fields.companyName ?? ''
   return (
     <aside className="flex w-[248px] shrink-0 flex-col gap-[28px] border-r border-[#e9ecf0] bg-white px-[20px] py-[28px]">
       <Link to="/" className="flex items-center gap-[10px]">
@@ -39,9 +42,9 @@ function Sidebar() {
       </nav>
       <div className="flex-1" />
       <div className="flex items-center gap-[10px]">
-        <span className="flex h-[36px] w-[36px] items-center justify-center rounded-full bg-[#fff4ee] text-[12px] font-bold text-[#152536]">DE</span>
+        <span className="flex h-[36px] w-[36px] items-center justify-center rounded-full bg-[#fff4ee] text-[12px] font-bold text-[#152536]">{company.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span>
         <span className="flex flex-col">
-          <span className="text-[13px] font-semibold leading-[normal] text-[#152536]">Delta Express</span>
+          <span className="text-[13px] font-semibold leading-[normal] text-[#152536]">{company}</span>
           <span className="text-[12px] leading-[normal] text-[#697482]">Shipping partner</span>
         </span>
       </div>
@@ -60,15 +63,15 @@ function Field({ label, children, className = '', box = 'border border-[#e9ecf0]
   )
 }
 
-const Text = ({ label, value, className, name }: { label: string; value: string; className?: string; name?: string }) => (
+const Text = ({ label, hint, className, name, onChange }: { label: string; hint: string; className?: string; name: string; onChange?: (v: string) => void }) => (
   <Field label={label} className={className}>
-    <input name={name} className={inputCls} defaultValue={value} />
+    <input name={name} className={`${inputCls} placeholder:text-[#a3abb5]`} placeholder={hint} onChange={onChange && ((e) => onChange(e.target.value))} />
   </Field>
 )
 
-const Select = ({ label, options }: { label: string; options: string[] }) => (
+const Select = ({ label, options, name }: { label: string; options: string[]; name: string }) => (
   <Field label={label} className="min-w-0 flex-1">
-    <select className={inputCls} defaultValue={options[0]}>
+    <select name={name} className={inputCls} defaultValue={options[0]}>
       {options.map((o) => <option key={o}>{o}</option>)}
     </select>
   </Field>
@@ -79,13 +82,18 @@ const primary = `${btn} border-[#e95c25] bg-[#e95c25] text-white`
 const secondary = `${btn} border-[#e9ecf0] bg-white text-[#152536]`
 
 export default function SellerAddProduct() {
-  const [input, setInput] = useState('20%')
+  const [input, setInput] = useState('')
   const [applied, setApplied] = useState<number | null>(null)
-  const [price, setPrice] = useState('EGP 5,000')
+  const [price, setPrice] = useState('')
+  const [title, setTitle] = useState('')
+  const [tierPrices, setTierPrices] = useState({ bundle2: '', refurbished: '' })
+  const [saving, setSaving] = useState(false)
 
-  const base = parseFloat(price.replace(/[^0-9.]/g, '')) || 0
+  const num = (v: string) => parseFloat(v.replace(/[^0-9.]/g, '')) || 0
+  const base = num(price)
   const pct = applied ?? 0
-  const tiers: [string, number][] = [['Single unit', base], ['Bundle of 2', 9500], ['Refurbished', 4000]]
+  // [label, price, key of an editable tier price (none for the base price)]
+  const tiers: [string, number, keyof typeof tierPrices | null][] = [['Single unit', base, null], ['Bundle of 2', num(tierPrices.bundle2), 'bundle2'], ['Refurbished', num(tierPrices.refurbished), 'refurbished']]
 
   const apply = (raw: string) => {
     const p = parseFloat(raw.replace(/[^0-9.]/g, ''))
@@ -93,13 +101,22 @@ export default function SellerAddProduct() {
     else toast('Enter a discount between 1% and 100%')
   }
 
-  // No backend: validate locally and confirm
   const save = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    const name = String(new FormData(e.currentTarget).get('name') ?? '').trim()
-    if (!name) return toast('Enter a product name')
+    const form = e.currentTarget
+    const f = Object.fromEntries(new FormData(form)) as Record<string, string>
+    if (!f.name?.trim()) return toast('Enter a product name')
     if (!base) return toast('Enter a price')
-    toast('Product saved')
+    setSaving(true)
+    api('seller/products', 'POST', {
+      name: f.name.trim(), description: f.description, category: f.category, sku: f.sku,
+      weightKg: num(f.weight ?? ''), dimensions: f.dimensions, shippingClass: f.shippingClass, stock: num(f.stock ?? ''),
+      price: base, discountPct: applied ?? 0,
+      tiers: tiers.filter(([, p]) => p > 0).map(([label, p]) => ({ label, price: p })),
+    })
+      .then(() => { toast('Product saved'); form.reset(); setPrice(''); setTitle(''); setTierPrices({ bundle2: '', refurbished: '' }); setApplied(null); setInput('') })
+      .catch(() => toast('We couldn’t save the product. Please try again.'))
+      .finally(() => setSaving(false))
   }
 
   return (
@@ -161,22 +178,22 @@ export default function SellerAddProduct() {
           <div className="flex items-start gap-[24px]">
             <section className="flex min-w-0 flex-1 flex-col gap-[20px] rounded-[14px] border border-[#e9ecf0] bg-white p-[28px]">
               <h2 className="text-[18px] font-bold leading-[normal] text-[#152536]">Product details</h2>
-              <Text label="Product name" name="name" value="Soundcore Space Q45" />
+              <Text label="Product name" name="name" hint="e.g. Wireless headphones" onChange={setTitle} />
               <Field label="Description">
-                <textarea rows={1} className={`${inputCls} h-[18px] resize-none overflow-hidden`} defaultValue="Wireless noise-cancelling headphones with 50-hour battery life." />
+                <textarea name="description" rows={1} className={`${inputCls} h-[18px] resize-none overflow-hidden placeholder:text-[#a3abb5]`} placeholder="What makes this product great?" />
               </Field>
               <div className="flex gap-[16px]">
-                <Select label="Category" options={['Electronics', 'Home & Kitchen', 'Fashion', 'Sports', 'Beauty']} />
-                <Text label="SKU" value="SC-Q45-BLK" className="min-w-0 flex-1" />
+                <Select name="category" label="Category" options={['Electronics', 'Home & Kitchen', 'Fashion', 'Sports', 'Beauty']} />
+                <Text label="SKU" name="sku" hint="e.g. ABC-123" className="min-w-0 flex-1" />
               </div>
               <div className="flex gap-[16px]">
-                <Text label="Weight (kg)" value="0.28" className="min-w-0 flex-1" />
-                <Text label="Dimensions (cm)" value="20 × 18 × 8" className="min-w-0 flex-1" />
+                <Text label="Weight (kg)" name="weight" hint="0.0" className="min-w-0 flex-1" />
+                <Text label="Dimensions (cm)" name="dimensions" hint="L × W × H" className="min-w-0 flex-1" />
               </div>
               <div className="flex gap-[16px]">
-                <Select label="Shipping class" options={['Standard parcel', 'Large parcel', 'Express', 'Freight']} />
+                <Select name="shippingClass" label="Shipping class" options={['Standard parcel', 'Large parcel', 'Express', 'Freight']} />
                 <Field label="Stock quantity" className="min-w-0 flex-1">
-                  <input type="number" min={0} className={`${inputCls} [appearance:textfield]`} defaultValue={120} />
+                  <input name="stock" type="number" min={0} className={`${inputCls} [appearance:textfield] placeholder:text-[#a3abb5]`} placeholder="0" />
                 </Field>
               </div>
             </section>
@@ -185,7 +202,7 @@ export default function SellerAddProduct() {
               <section className="flex flex-col gap-[18px] rounded-[14px] border border-[#e9ecf0] bg-white p-[28px]">
                 <h2 className="text-[18px] font-bold leading-[normal] text-[#152536]">Pricing</h2>
                 <Field label="Price (editable)">
-                  <input className={inputCls} value={price} onChange={(e) => setPrice(e.target.value)} />
+                  <input className={`${inputCls} placeholder:text-[#a3abb5]`} inputMode="decimal" placeholder="EGP 0" value={price} onChange={(e) => setPrice(e.target.value)} />
                 </Field>
                 <Field label="Price after discount" box={applied ? 'border-2 border-[#e95c25] bg-[#fff4ee]' : 'border border-[#e9ecf0] bg-white'}>
                   <input readOnly className={`${inputCls} ${applied ? 'font-bold' : ''}`} value={egp(off(base, pct))} />
@@ -199,7 +216,7 @@ export default function SellerAddProduct() {
                 <div className="flex items-center gap-[16px]">
                   <img src={`${A}/33-193.svg`} width={84} height={84} alt="" />
                   <div className="flex min-w-0 flex-1 flex-col gap-[6px]">
-                    <span className="text-[15px] font-semibold leading-[normal] text-[#152536]">Soundcore Space Q45</span>
+                    <span className="text-[15px] font-semibold leading-[normal] text-[#152536]">{title || 'Your product name'}</span>
                     <div className="flex items-center gap-[8px]">
                       <span className="text-[20px] font-bold leading-[normal] text-[#152536]">{egp(off(base, pct))}</span>
                       {applied && (
@@ -223,18 +240,21 @@ export default function SellerAddProduct() {
             <div className="flex gap-[16px] py-[8px] text-[12px] font-semibold leading-[normal] text-[#697482]">
               <span className="flex-1">Tier</span><span className="flex-1">Price</span><span className="flex-1">After discount</span>
             </div>
-            {tiers.map(([name, p]) => (
-              <div key={name} className="flex gap-[16px] border-t border-[#e9ecf0] py-[14px] text-[14px] leading-[normal] text-[#152536]">
+            {tiers.map(([name, p, key]) => (
+              <div key={name} className="flex items-center gap-[16px] border-t border-[#e9ecf0] py-[14px] text-[14px] leading-[normal] text-[#152536]">
                 <span className="flex-1 font-semibold">{name}</span>
-                <span className={`flex-1 ${applied ? 'text-[#697482] line-through' : ''}`}>{egp(p)}</span>
-                <span className="flex-1 font-bold">{egp(off(p, pct))}</span>
+                {key ? (
+                  <input aria-label={`${name} price`} inputMode="decimal" placeholder="EGP 0 (optional)" value={tierPrices[key]} onChange={(e) => setTierPrices((t) => ({ ...t, [key]: e.target.value }))}
+                    className={`flex-1 min-w-0 bg-transparent outline-none placeholder:text-[#a3abb5] ${applied && p ? 'text-[#697482] line-through' : ''}`} />
+                ) : <span className={`flex-1 ${applied ? 'text-[#697482] line-through' : ''}`}>{egp(p)}</span>}
+                <span className="flex-1 font-bold">{p ? egp(off(p, pct)) : '—'}</span>
               </div>
             ))}
           </section>
 
           <div className="flex justify-end gap-[12px]">
             <Link to="/" className={secondary}>Cancel</Link>
-            <button type="submit" className={primary}>Save product</button>
+            <button type="submit" disabled={saving} className={`${primary} disabled:opacity-60`}>{saving ? 'Saving…' : 'Save product'}</button>
           </div>
         </main>
       </form>

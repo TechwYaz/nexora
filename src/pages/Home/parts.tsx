@@ -2,11 +2,14 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { egp } from '../../lib/money'
 import { openAreaPicker, toast, useDeliveryArea } from '../../lib/store'
-import * as data from './data'
+import { useApi } from '../../lib/api'
+import { addToCart, useCartCount } from '../../lib/cart'
 
 export type V = 'desktop' | 'tablet' | 'mobile'
-type Product = { img: string; badge: string; green: boolean; name: string; desc: string; rating: string; price: number; was?: number }
-type Restaurant = (typeof data.desktop.restaurants)[number]
+type Product = { id: number; img: string; badge: string; green: boolean; name: string; desc: string; rating: string; price: number; was?: number }
+type Restaurant = { id: string; name: string; img: string; offer: string; rating: string; cuisine: string; time: string; fee: string }
+/** Response of GET /home */
+export type HomeData = { cats: { name: string; img: string }[]; deals: Product[]; groceries: Product[]; best: Product[]; picks: Product[]; restaurants: Restaurant[] }
 
 const A = '/assets/home'
 const ink = 'text-[#152536]'
@@ -212,7 +215,7 @@ function CategoryCard({ v, c }: { v: V; c: { name: string; img: string } }) {
   )
 }
 
-function ProductCard({ v, p, onAdd }: { v: V; p: Product; onAdd: () => void }) {
+function ProductCard({ v, p, onAdd }: { v: V; p: Product; onAdd: (p: Product) => void }) {
   const m = v === 'mobile'
   const [saved, setSaved] = useState(false)
   return (
@@ -220,7 +223,7 @@ function ProductCard({ v, p, onAdd }: { v: V; p: Product; onAdd: () => void }) {
       {/* inside stroke like Figma: does not add to card size */}
       <span className="pointer-events-none absolute inset-0 z-10 rounded-[16px] border border-[#e9ecf0]" />
       <div className={`relative bg-[#f5f6f8] w-full ${m ? 'h-[152px]' : 'h-[214px]'}`}>
-        <Link to="/product"><img alt={p.name} src={p.img} className="size-full object-cover" /></Link>
+        <Link to={`/product/${p.id}`}><img alt={p.name} src={p.img} className="size-full object-cover" /></Link>
         <span className={`absolute left-[10px] top-[10px] px-[7px] py-[5px] rounded-[5px] font-bold leading-[normal] whitespace-nowrap ${m ? 'text-[8px]' : 'text-[9px]'} ${p.green ? 'bg-[#edf4ed] text-[#347658]' : 'bg-[#fff0e7] text-[#e95c25]'}`}>{p.badge}</span>
         {!m && (
           <button type="button" aria-label={`Save ${p.name}`} aria-pressed={saved} onClick={() => setSaved(s => !s)} className={`absolute right-[12px] top-[10px] ${saved ? 'opacity-60' : ''}`}>
@@ -229,7 +232,7 @@ function ProductCard({ v, p, onAdd }: { v: V; p: Product; onAdd: () => void }) {
         )}
       </div>
       <div className={`flex flex-col gap-[8px] ${m ? 'p-[12px]' : 'p-[16px]'}`}>
-        <Link to="/product" className={`font-semibold ${ink} ${m ? 'text-[12px] leading-[16.8px] min-h-[34px]' : 'text-[14px] leading-[19.6px]'}`}>{p.name}</Link>
+        <Link to={`/product/${p.id}`} className={`font-semibold ${ink} ${m ? 'text-[12px] leading-[16.8px] min-h-[34px]' : 'text-[14px] leading-[19.6px]'}`}>{p.name}</Link>
         <p className={`${grey} overflow-hidden ${m ? 'text-[10px] leading-[14px] h-[30px]' : 'text-[11px] leading-[15.4px] h-[18px]'}`}>{p.desc}</p>
         <p className={`${grey} leading-[normal] whitespace-nowrap ${m ? 'text-[10px]' : 'text-[11px]'}`}><span className="text-[#e95c25]">★ </span>{p.rating}</p>
         <div className="flex items-center justify-between">
@@ -237,7 +240,7 @@ function ProductCard({ v, p, onAdd }: { v: V; p: Product; onAdd: () => void }) {
             <span className={`${ink} ${m ? 'text-[16px]' : 'text-[18px]'}`}>{egp(p.price)}</span>
             {p.was && <span className={`font-normal line-through ${grey} ${v === 'desktop' ? 'text-[12px]' : 'text-[10px]'}`}>{egp(p.was)}</span>}
           </div>
-          <button type="button" aria-label={`Add ${p.name} to cart`} onClick={onAdd} className="shrink-0"><img alt="" width={34} height={34} src={`${A}/8-12179.svg`} /></button>
+          <button type="button" aria-label={`Add ${p.name} to cart`} onClick={() => onAdd(p)} className="shrink-0"><img alt="" width={34} height={34} src={`${A}/8-12179.svg`} /></button>
         </div>
       </div>
     </div>
@@ -246,7 +249,7 @@ function ProductCard({ v, p, onAdd }: { v: V; p: Product; onAdd: () => void }) {
 
 function RestaurantCard({ v, r }: { v: V; r: Restaurant }) {
   return (
-    <Link to="/food" className="relative bg-white rounded-[16px] overflow-clip flex flex-col shadow-[0px_4px_16px_0px_rgba(21,37,54,0.027)] min-w-0">
+    <Link to={`/food/${r.id}`} className="relative bg-white rounded-[16px] overflow-clip flex flex-col shadow-[0px_4px_16px_0px_rgba(21,37,54,0.027)] min-w-0">
       <span className="pointer-events-none absolute inset-0 z-10 rounded-[16px] border border-[#e9ecf0]" />
       <div className={`relative w-full ${v === 'mobile' ? 'h-[210px]' : 'h-[190px]'}`}>
         <img alt={r.name} src={r.img} className="size-full object-cover" />
@@ -312,45 +315,58 @@ function Banners({ v }: { v: V }) {
   )
 }
 
-export function Content({ v, onAdd }: { v: V; onAdd: () => void }) {
-  const d = data[v]
+export function Content({ v, onAdd }: { v: V; onAdd: (p: Product) => void }) {
+  // Until GET /home answers, every list is empty and its section stays hidden.
+  const { data } = useApi<HomeData>('home')
+  const d: HomeData = { cats: [], deals: [], groceries: [], best: [], picks: [], restaurants: [], ...data }
   const m = v === 'mobile'
   const pgrid = `grid w-full ${pick(v, 'grid-cols-4 gap-[20px]', 'grid-cols-2 gap-[20px]', 'grid-cols-2 gap-[12px]')}`
   const products = (list: Product[]) => <div className={pgrid}>{list.map(p => <ProductCard key={p.name} v={v} p={p} onAdd={onAdd} />)}</div>
   return (
     <main className={`max-w-[1440px] mx-auto flex flex-col ${pick(v, 'pt-[32px] px-[64px] pb-[64px] gap-[48px]', 'pt-[32px] px-[32px] pb-[64px] gap-[48px]', 'pt-[20px] px-[20px] pb-[40px] gap-[36px]')}`}>
       <section className="flex flex-col gap-[24px]"><Hero v={v} /><Promises v={v} /></section>
-      <section className="flex flex-col gap-[20px]">
-        <Heading v={v} title="Your world, one cart" link="Explore all →" to="/products" />
-        <div className={`grid w-full ${pick(v, 'grid-cols-8 gap-[16px]', 'grid-cols-4 gap-[16px]', 'grid-cols-2 gap-[12px]')}`}>{d.cats.map(c => <CategoryCard key={c.name} v={v} c={c} />)}</div>
-      </section>
-      <section className="flex flex-col gap-[20px]">
-        <Heading v={v} title="Today's Deals" link="All deals →" to="/products" sub={
-          <div className="flex gap-[10px] items-center">
-            <p className={`${grey} leading-[normal] whitespace-nowrap ${m ? 'text-[11px]' : 'text-[13px]'}`}>Good finds. Even better prices.</p>
-            <span className="bg-[#fff0e7] rounded-[5px] px-[9px] py-[5px] font-semibold text-[#e95c25] text-[10px] leading-[normal] whitespace-nowrap">Ends in <Countdown /></span>
-          </div>
-        } />
-        {products(d.deals)}
-      </section>
+      {d.cats.length > 0 && (
+        <section className="flex flex-col gap-[20px]">
+          <Heading v={v} title="Your world, one cart" link="Explore all →" to="/products" />
+          <div className={`grid w-full ${pick(v, 'grid-cols-8 gap-[16px]', 'grid-cols-4 gap-[16px]', 'grid-cols-2 gap-[12px]')}`}>{d.cats.map(c => <CategoryCard key={c.name} v={v} c={c} />)}</div>
+        </section>
+      )}
+      {d.deals.length > 0 && (
+        <section className="flex flex-col gap-[20px]">
+          <Heading v={v} title="Today's Deals" link="All deals →" to="/products" sub={
+            <div className="flex gap-[10px] items-center">
+              <p className={`${grey} leading-[normal] whitespace-nowrap ${m ? 'text-[11px]' : 'text-[13px]'}`}>Good finds. Even better prices.</p>
+              <span className="bg-[#fff0e7] rounded-[5px] px-[9px] py-[5px] font-semibold text-[#e95c25] text-[10px] leading-[normal] whitespace-nowrap">Ends in <Countdown /></span>
+            </div>
+          } />
+          {products(d.deals)}
+        </section>
+      )}
       <section className="flex flex-col gap-[20px]">
         <GroceryCampaign v={v} />
+        {d.groceries.length > 0 && <>
         <Heading v={v} title="Fresh groceries, daily" link="Shop fresh →" to="/grocery" />
-        {products(d.groceries)}
+        {products(d.groceries)}</>}
       </section>
-      <section className="flex flex-col gap-[20px]">
-        <Heading v={v} title="Good food. Great neighbors." link="All restaurants →" to="/food" sub="Popular restaurants near you, delivered while it’s delicious." />
-        <div className={`grid gap-[20px] w-full ${pick(v, 'grid-cols-4', 'grid-cols-2', 'grid-cols-1')}`}>{d.restaurants.map(r => <RestaurantCard key={r.name} v={v} r={r} />)}</div>
-      </section>
+      {d.restaurants.length > 0 && (
+        <section className="flex flex-col gap-[20px]">
+          <Heading v={v} title="Good food. Great neighbors." link="All restaurants →" to="/food" sub="Popular restaurants near you, delivered while it’s delicious." />
+          <div className={`grid gap-[20px] w-full ${pick(v, 'grid-cols-4', 'grid-cols-2', 'grid-cols-1')}`}>{d.restaurants.map(r => <RestaurantCard key={r.name} v={v} r={r} />)}</div>
+        </section>
+      )}
       <Banners v={v} />
-      <section id="personal-care" className="flex flex-col gap-[20px] scroll-mt-[16px]">
-        <Heading v={v} title="The crowd favorites" link="View all →" to="/products" sub="Best sellers for a reason. Discover what everyone is loving." />
-        {products(d.best)}
-      </section>
-      <section className="flex flex-col gap-[20px]">
-        <Heading v={v} title="Picked for your everyday" link="View all →" to="/products" sub="A few things we think you’ll love, inspired by your recent browsing." />
-        {products(d.picks)}
-      </section>
+      {d.best.length > 0 && (
+        <section id="personal-care" className="flex flex-col gap-[20px] scroll-mt-[16px]">
+          <Heading v={v} title="The crowd favorites" link="View all →" to="/products" sub="Best sellers for a reason. Discover what everyone is loving." />
+          {products(d.best)}
+        </section>
+      )}
+      {d.picks.length > 0 && (
+        <section className="flex flex-col gap-[20px]">
+          <Heading v={v} title="Picked for your everyday" link="View all →" to="/products" sub="A few things we think you’ll love, inspired by your recent browsing." />
+          {products(d.picks)}
+        </section>
+      )}
     </main>
   )
 }
@@ -419,11 +435,11 @@ export function Footer({ v }: { v: V }) {
 }
 
 export function Page({ v }: { v: V }) {
-  const [cart, setCart] = useState(2)
+  const cart = useCartCount()
   return (
     <div className="bg-white [font-optical-sizing:none]">
       <Nav v={v} cart={cart} />
-      <Content v={v} onAdd={() => { setCart(c => c + 1); toast('Added to cart') }} />
+      <Content v={v} onAdd={p => addToCart(p.id).then(() => toast(`Added ${p.name} to cart`), () => {})} />
       <Footer v={v} />
     </div>
   )

@@ -2,6 +2,7 @@
 import { Fragment } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { openAreaPicker, toast, useDeliveryArea } from '../../lib/store'
+import { CartCount } from '../../components/CartCount'
 
 const A = '/assets/product-details'
 export type Variant = 'desktop' | 'tablet' | 'mobile'
@@ -30,7 +31,7 @@ const Location = () => (
 
 const Actions = () => (
   <p className="font-medium text-[#152536] text-[12px] leading-[normal] whitespace-pre shrink-0">
-    <Link to="/signin">Account</Link>{'     '}<Link to="/account/settings">Orders</Link>{'     '}<Link to="/cart">Cart · 5</Link>
+    <Link to="/signin">Account</Link>{'     '}<Link to="/account/settings">Orders</Link>{'     '}<Link to="/cart">Cart · <CartCount /></Link>
   </p>
 )
 
