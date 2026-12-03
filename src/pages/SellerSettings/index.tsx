@@ -104,7 +104,15 @@ export default function SellerSettings() {
     if (previews[i]) URL.revokeObjectURL(previews[i]!)
     const url = URL.createObjectURL(file)
     setPreviews((p) => Object.assign([...p], { [i]: url }))
-    toast(done)
+    const reader = new FileReader()
+    reader.onload = () => {
+      const dataUrl = String(reader.result ?? '')
+      if (!dataUrl) return
+      const endpoint = i === 1 ? 'seller/company/logo' : 'users/me/photo'
+      const body = i === 1 ? { logoUrl: dataUrl } : { avatarUrl: dataUrl }
+      api(endpoint, 'POST', body).then(() => toast(done), () => toast('Upload failed'))
+    }
+    reader.readAsDataURL(file)
   }
 
   const flip = (k: ToggleKey) => setToggleEdits((t) => ({ ...t, [k]: !toggles[k] }))
@@ -216,7 +224,7 @@ export default function SellerSettings() {
                 <span className="flex-1 min-w-0 font-semibold">{zone}</span>
                 <span className="flex-1 min-w-0">{time}</span>
                 <span className="flex-1 min-w-0">{egp(rate)}</span>
-                <Toggle on={toggles[k]} onChange={() => flip(k)} label={`${zone} active`} />
+                <Toggle on={Boolean(toggles[k])} onChange={() => flip(k)} label={`${zone} active`} />
               </div>
             ))}
           </Card>

@@ -38,13 +38,11 @@ const Actions = () => (
 const Search = ({ grow }: { grow?: boolean }) => {
   const navigate = useNavigate()
   return (
-  // No backend: submitting just navigates to the listing page.
   <form
     onSubmit={e => {
       e.preventDefault()
       const q = String(new FormData(e.currentTarget).get('q') ?? '').trim()
-      if (q) toast(`Showing results for "${q}"`)
-      navigate('/products')
+      navigate(q ? `/products?q=${encodeURIComponent(q)}` : '/products')
     }}
     className={`bg-[#f5f6f8] flex gap-[10px] h-[46px] items-center px-[14px] rounded-[10px] ${grow ? 'flex-1 min-w-0' : 'w-full'}`}
   >

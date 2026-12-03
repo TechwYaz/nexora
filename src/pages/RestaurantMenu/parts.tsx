@@ -63,9 +63,8 @@ function Nav({ bp }: { bp: Bp }) {
       </p>
     </button>
   )
-  // No backend: search goes to the product listing.
   const search = (
-    <form onSubmit={(e) => { e.preventDefault(); const q = new FormData(e.currentTarget).get('q')?.toString().trim(); if (q) toast(`Showing results for "${q}"`); navigate('/products') }} className={`flex items-center gap-[10px] h-[46px] px-[14px] rounded-[10px] bg-[#f5f6f8] ${bp === 'd' ? 'flex-1 min-w-0' : 'self-stretch'}`}>
+    <form onSubmit={(e) => { e.preventDefault(); const q = new FormData(e.currentTarget).get('q')?.toString().trim(); navigate(q ? `/products?q=${encodeURIComponent(q)}` : '/products') }} className={`flex items-center gap-[10px] h-[46px] px-[14px] rounded-[10px] bg-[#f5f6f8] ${bp === 'd' ? 'flex-1 min-w-0' : 'self-stretch'}`}>
       <img src={`${A}/search.svg`} width={14} height={14} alt="" className="mr-[2px] mb-[2px]" />
       <input name="q" aria-label="Search" placeholder="Search products, groceries & restaurants" className={`flex-1 min-w-0 bg-transparent outline-none text-[12px] leading-[normal] ${ink} placeholder:text-[#697482]`} />
       <button type="submit" aria-label="Search" className="flex items-center justify-center size-[30px] shrink-0 rounded-[7px] bg-[#e95c25] text-white text-[20px] leading-[normal]">→</button>

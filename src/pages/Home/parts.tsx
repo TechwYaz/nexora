@@ -19,7 +19,14 @@ const grey = 'text-[#697482]'
 const pick = <T,>(v: V, d: T, t: T, m: T) => (v === 'desktop' ? d : v === 'tablet' ? t : m)
 
 const catRoute = (name: string) =>
-  name === 'Fresh Food' ? '/grocery?cat=Fruit+%26+veg' : name === 'Groceries' ? '/grocery' : name === 'Restaurants' ? '/food' : name === 'Home' ? '/' : name === 'Fashion' ? '/products?c=fashion' : name === 'Personal Care' ? '/#personal-care' : '/products'
+  name === 'Fresh Food' ? '/grocery?cat=Fruit+%26+veg'
+  : name === 'Fruit & veg' || name === 'Bakery' || name === 'Dairy & eggs' ? `/grocery?cat=${encodeURIComponent(name)}`
+  : name === 'Groceries' ? '/grocery'
+  : name === 'Restaurants' ? '/food'
+  : name === 'Home' ? '/'
+  : name === 'Fashion' ? '/products?c=fashion'
+  : name === 'Personal Care' ? '/#personal-care'
+  : '/products'
 
 function Brand() {
   return (
@@ -46,12 +53,10 @@ function Search({ v }: { v: V }) {
   const [q, setQ] = useState('')
   const navigate = useNavigate()
   return (
-    // No backend: search opens the product listing.
     <form onSubmit={e => {
       e.preventDefault()
       const t = q.trim()
-      if (t) toast(`Showing results for "${t}"`)
-      navigate('/products')
+      navigate(t ? `/products?q=${encodeURIComponent(t)}` : '/products')
     }} className={`bg-[#f5f6f8] flex gap-[10px] h-[46px] items-center px-[16px] rounded-[10px] ${v === 'desktop' ? 'flex-1 min-w-0' : 'w-full'}`}>
       <img alt="" width={20} height={20} src={`${A}/8-13774.svg`} className="shrink-0" />
       <label className="relative flex-1 min-w-0 self-stretch flex items-center">
@@ -224,7 +229,7 @@ function ProductCard({ v, p, onAdd }: { v: V; p: Product; onAdd: (p: Product) =>
       <span className="pointer-events-none absolute inset-0 z-10 rounded-[16px] border border-[#e9ecf0]" />
       <div className={`relative bg-[#f5f6f8] w-full ${m ? 'h-[152px]' : 'h-[214px]'}`}>
         <Link to={`/product/${p.id}`}><img alt={p.name} src={p.img} className="size-full object-cover" /></Link>
-        <span className={`absolute left-[10px] top-[10px] px-[7px] py-[5px] rounded-[5px] font-bold leading-[normal] whitespace-nowrap ${m ? 'text-[8px]' : 'text-[9px]'} ${p.green ? 'bg-[#edf4ed] text-[#347658]' : 'bg-[#fff0e7] text-[#e95c25]'}`}>{p.badge}</span>
+        {p.badge && <span className={`absolute left-[10px] top-[10px] px-[7px] py-[5px] rounded-[5px] font-bold leading-[normal] whitespace-nowrap ${m ? 'text-[8px]' : 'text-[9px]'} ${p.green ? 'bg-[#edf4ed] text-[#347658]' : 'bg-[#fff0e7] text-[#e95c25]'}`}>{p.badge}</span>}
         {!m && (
           <button type="button" aria-label={`Save ${p.name}`} aria-pressed={saved} onClick={() => setSaved(s => !s)} className={`absolute right-[12px] top-[10px] ${saved ? 'opacity-60' : ''}`}>
             <img alt="" width={28} height={28} src={`${A}/8-12169.svg`} />

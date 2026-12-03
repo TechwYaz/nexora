@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { egp } from '../../lib/money'
 import { useDeliveryArea, openAreaPicker, toast } from '../../lib/store'
 import { useApi } from '../../lib/api'
@@ -20,6 +20,8 @@ type ProductPage = { items: Product[]; total: number; brands: string[]; counts: 
 
 /** All listing state (filters, sort, page) shared by the sidebar/chips/toolbar/grid/pagination of one layout. */
 export function useListing(defaults: { stock: boolean }) {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const searchQuery = (searchParams.get('q') ?? '').trim()
   const [cats, setCats] = useState([0])
   const [brandSel, setBrandSel] = useState<string[]>([])
   const [rating, setRating] = useState(true)
@@ -32,6 +34,7 @@ export function useListing(defaults: { stock: boolean }) {
   // every filter/sort change jumps back to page 1
   const on = <T,>(f: (x: T) => void) => (x: T) => { f(x); setPage(1) }
   const q = new URLSearchParams({ sort: sorts[sort][1], page: String(page), perPage: String(PER_PAGE), minPrice: String(min), maxPrice: String(max) })
+  if (searchQuery) q.set('q', searchQuery)
   if (!cats.includes(0)) cats.forEach(c => q.append('cat', String(c)))
   brandSel.forEach(b => q.append('brand', b))
   if (rating) q.set('minRating', '4')
@@ -41,7 +44,7 @@ export function useListing(defaults: { stock: boolean }) {
   const total = data?.total ?? 0
   const pages = Math.max(1, Math.ceil(total / PER_PAGE))
   return {
-    loading, brands: data?.brands ?? [], counts: data?.counts ?? [],
+    loading, brands: data?.brands ?? [], counts: data?.counts ?? [], searchQuery,
     cats, brandSel, rating, stock, free, min, max, sort, sortLabel: sorts[sort][0], page: Math.min(page, pages), pages, total,
     items: data?.items ?? [],
     setPage,
@@ -52,7 +55,7 @@ export function useListing(defaults: { stock: boolean }) {
       return n.length ? n : [0]
     })),
     nextSort: () => { setSort(s => (s + 1) % sorts.length); setPage(1) },
-    reset: () => { setCats([0]); setBrandSel([]); setRating(true); setStock(defaults.stock); setFree(false); setMin(0); setMax(PRICE_MAX); setSort(0); setPage(1) },
+    reset: () => { setSearchParams({}); setCats([0]); setBrandSel([]); setRating(true); setStock(defaults.stock); setFree(false); setMin(0); setMax(PRICE_MAX); setSort(0); setPage(1) },
   }
 }
 export type Listing = ReturnType<typeof useListing>
@@ -93,7 +96,7 @@ export function Nav({ v }: { v: Variant }) {
     </button>
   )
   const search = (
-    <form onSubmit={e => { e.preventDefault(); const q = new FormData(e.currentTarget).get('q')?.toString().trim(); navigate('/products'); if (q) toast(`Showing results for "${q}"`) }} className={`bg-[#f5f6f8] flex gap-[10px] h-[46px] items-center px-[14px] rounded-[10px] ${v === 'desktop' ? 'flex-1 min-w-px' : 'w-full'}`}>
+    <form onSubmit={e => { e.preventDefault(); const q = new FormData(e.currentTarget).get('q')?.toString().trim(); navigate(q ? `/products?q=${encodeURIComponent(q)}` : '/products') }} className={`bg-[#f5f6f8] flex gap-[10px] h-[46px] items-center px-[14px] rounded-[10px] ${v === 'desktop' ? 'flex-1 min-w-px' : 'w-full'}`}>
       <img alt="" className="size-[16px] pr-[1.78px] pb-[1.78px]" src={`${A}/ccfbb.svg`} />
       <input name="q" placeholder="Search products, groceries & restaurants" className="flex-1 min-w-px bg-transparent outline-none text-[12px] text-[#152536] placeholder:text-[#697482] leading-[normal]" />
       <button type="submit" className="bg-[#e95c25] flex items-center justify-center rounded-[7px] size-[30px] shrink-0 text-[20px] text-white leading-[normal]">→</button>
@@ -169,7 +172,7 @@ export function ProductCard({ p, v }: { p: Product; v: Variant }) {
       <Link to={`/product/${p.id}`} className={`block ${m ? 'h-[152px]' : 'h-[210px]'} w-full`}>
         <img alt={p.name} className="size-full object-cover" src={p.img} />
       </Link>
-      <span className="absolute bg-[#fff0e7] left-[9px] top-[9px] px-[7px] py-[5px] rounded-[5px] font-bold text-[#e95c25] text-[8px] leading-[normal] whitespace-nowrap">{p.badge}</span>
+      {p.badge && <span className="absolute bg-[#fff0e7] left-[9px] top-[9px] px-[7px] py-[5px] rounded-[5px] font-bold text-[#e95c25] text-[8px] leading-[normal] whitespace-nowrap">{p.badge}</span>}
       <div className={`flex flex-col gap-[12px] ${m ? 'p-[12px]' : 'p-[16px]'} w-full`}>
         <div className={`font-semibold text-[#152536] ${m ? 'min-h-[100px]' : 'min-h-[88px]'}`}>
           <Link to={`/product/${p.id}`} className={`block leading-[1.5] ${m ? 'text-[12px]' : 'text-[14px]'}`}>{p.name}</Link>

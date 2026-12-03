@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { egp } from '../../lib/money'
 import { toast } from '../../lib/store'
-import { api, useApi } from '../../lib/api'
+import { api, isSignedIn, refresh, useApi } from '../../lib/api'
 
 const A = '/assets/seller-add-product'
 // whole pounds after discount
@@ -16,8 +16,7 @@ const NAV = [
 ]
 
 function Sidebar() {
-  // same cached response the seller settings page uses
-  const company = useApi<{ fields: { companyName: string } }>('seller/settings').data?.fields.companyName ?? ''
+  const company = useApi<{ name: string }>('seller/company').data?.name ?? ''
   return (
     <aside className="flex w-[248px] shrink-0 flex-col gap-[28px] border-r border-[#e9ecf0] bg-white px-[20px] py-[28px]">
       <Link to="/" className="flex items-center gap-[10px]">
@@ -82,6 +81,7 @@ const primary = `${btn} border-[#e95c25] bg-[#e95c25] text-white`
 const secondary = `${btn} border-[#e9ecf0] bg-white text-[#152536]`
 
 export default function SellerAddProduct() {
+  const categories = useApi<{ id: number; name: string; slug: string; vertical?: string }[]>('categories').data ?? []
   const [input, setInput] = useState('')
   const [applied, setApplied] = useState<number | null>(null)
   const [price, setPrice] = useState('')
@@ -103,18 +103,42 @@ export default function SellerAddProduct() {
 
   const save = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (!isSignedIn()) return toast('Please sign in first to add products')
     const form = e.currentTarget
     const f = Object.fromEntries(new FormData(form)) as Record<string, string>
     if (!f.name?.trim()) return toast('Enter a product name')
     if (!base) return toast('Enter a price')
+    const matchedCat = categories.find((c) => c.name.toLowerCase() === (f.category ?? '').toLowerCase())
+      ?? categories.find((c) => c.vertical === 'RETAIL')
+    const finalPrice = applied ? off(base, applied) : base
     setSaving(true)
-    api('seller/products', 'POST', {
-      name: f.name.trim(), description: f.description, category: f.category, sku: f.sku,
-      weightKg: num(f.weight ?? ''), dimensions: f.dimensions, shippingClass: f.shippingClass, stock: num(f.stock ?? ''),
-      price: base, discountPct: applied ?? 0,
-      tiers: tiers.filter(([, p]) => p > 0).map(([label, p]) => ({ label, price: p })),
+    api<{ id: number }>('seller/products', 'POST', {
+      name: f.name.trim(),
+      description: f.description || undefined,
+      categoryId: matchedCat?.id,
+      stock: num(f.stock ?? ''),
+      price: finalPrice,
+      originalPrice: applied ? base : undefined,
+      badge: applied ? `−${applied}%` : undefined,
+      vertical: 'RETAIL',
+      isActive: true,
+      priceTiers: tiers
+        .filter(([, p]) => p > 0)
+        .map(([, p], index) => ({ minQty: index === 0 ? 1 : index + 1, price: applied ? off(p, applied) : p })),
     })
-      .then(() => { toast('Product saved'); form.reset(); setPrice(''); setTitle(''); setTierPrices({ bundle2: '', refurbished: '' }); setApplied(null); setInput('') })
+      .then(async (created) => {
+        if (applied && created?.id) {
+          await api(`seller/products/${created.id}/discount`, 'POST', { type: 'PERCENTAGE', value: applied, isActive: true }).catch(() => {})
+        }
+        void refresh('home')
+        toast('Product saved')
+        form.reset()
+        setPrice('')
+        setTitle('')
+        setTierPrices({ bundle2: '', refurbished: '' })
+        setApplied(null)
+        setInput('')
+      })
       .catch(() => toast('We couldn’t save the product. Please try again.'))
       .finally(() => setSaving(false))
   }

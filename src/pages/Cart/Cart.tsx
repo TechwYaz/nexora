@@ -16,11 +16,10 @@ function Nav({ v, count }: { v: V; count: number }) {
   const area = useDeliveryArea()
   const [q, setQ] = useState('')
   const go = () => {
-    navigate('/products')
-    if (q.trim()) toast(`Showing results for "${q.trim()}"`)
+    const t = q.trim()
+    navigate(t ? `/products?q=${encodeURIComponent(t)}` : '/products')
   }
   const search = (
-    // no backend: search just opens the product list
     <form role="search" onSubmit={e => { e.preventDefault(); go() }} className="bg-[#f5f6f8] flex flex-1 gap-[10px] h-[46px] items-center min-w-0 px-[14px] rounded-[10px]">
       <img alt="" className="shrink-0 size-[14px] mb-[2px] mr-[2px]" src={`${A}/ccfbb.svg`} />
       <input aria-label="Search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search products, groceries & restaurants"
@@ -221,11 +220,11 @@ export default function CartPage({ v }: { v: V }) {
                     <div key={x.id} className="flex flex-col gap-[18px]">
                       <div className="bg-[#e9ecf0] h-px w-full" />
                       <div className={`flex items-start py-[8px] ${m ? 'gap-[12px]' : 'gap-[20px]'}`}>
-                        <Link to={`/product/${x.id}`} className="shrink-0">
+                        <Link to={`/product/${x.productId}`} className="shrink-0">
                           <img alt={x.name} src={x.img} className={`object-cover rounded-[12px] ${m ? 'h-[82px] w-[78px]' : 'size-[100px]'}`} />
                         </Link>
                         <div className="flex flex-1 flex-col gap-[10px] min-w-0">
-                          <Link to={`/product/${x.id}`} className={`font-semibold text-[#152536] ${m ? 'text-[13px] leading-[20px]' : 'text-[15px] leading-[23px]'}`}>{x.name}</Link>
+                          <Link to={`/product/${x.productId}`} className={`font-semibold text-[#152536] ${m ? 'text-[13px] leading-[20px]' : 'text-[15px] leading-[23px]'}`}>{x.name}</Link>
                           <p className="leading-[1.5] text-[#697482] text-[12px]">{x.sub}</p>
                           <p className="leading-[1.5] text-[#697482] text-[12px]">{money(x.price)} each</p>
                           <div className="flex items-center justify-between">

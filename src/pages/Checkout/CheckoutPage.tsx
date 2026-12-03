@@ -41,8 +41,7 @@ function Nav({ v }: { v: V }) {
     <form role="search" onSubmit={e => {
       e.preventDefault()
       const q = String(new FormData(e.currentTarget).get('q') ?? '').trim()
-      if (q) toast(`Showing results for "${q}"`)
-      navigate('/products')
+      navigate(q ? `/products?q=${encodeURIComponent(q)}` : '/products')
     }} className={`bg-[#f5f6f8] flex ${v === 'd' ? 'flex-1 min-w-0' : 'w-full'} gap-[10px] h-[46px] items-center px-[14px] rounded-[10px] shrink-0`}>
       <span className="relative shrink-0 size-[16px]"><img alt="" src="/assets/checkout/ccfbb.svg" className="absolute left-0 top-0 size-[14.22px]" /></span>
       <input name="q" aria-label="Search" placeholder="Search products, groceries & restaurants" className="flex-1 min-w-0 bg-transparent outline-none text-[12px] text-[#152536] placeholder:text-[#697482]" />
@@ -286,7 +285,7 @@ export default function CheckoutPage({ v }: { v: V }) {
                 {divider}
                 <div className="flex gap-[12px] text-[#152536]">
                   <div className="flex-1 min-w-0 text-[11px] leading-[30px]">
-                    {items.map(x => <p key={x.id}><Link to={`/product/${x.id}`}>{x.qty} × {x.name}</Link></p>)}
+                    {items.map(x => <p key={x.id}><Link to={`/product/${x.productId}`}>{x.qty} × {x.name}</Link></p>)}
                   </div>
                   <div className="text-[12px] text-right whitespace-nowrap leading-[30px]">
                     {items.map(x => <p key={x.id}>{egp(x.price * x.qty)}</p>)}

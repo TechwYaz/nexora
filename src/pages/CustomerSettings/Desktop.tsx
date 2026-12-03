@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from '../../lib/store'
-import { api, setCached, useApi } from '../../lib/api'
+import { api, forgetAccessToken, setCached, useApi } from '../../lib/api'
 
 const A = '/assets/customer-settings'
 
@@ -151,7 +151,7 @@ function Sidebar({ name, short }: { name: string; short: string }) {
         ))}
       </nav>
       <div className="flex-1" />
-      <Link to="/signin" title="Sign out" className="flex items-center gap-[10px]">
+      <Link to="/signin" onClick={() => forgetAccessToken()} title="Sign out" className="flex items-center gap-[10px]">
         <span className="w-[36px] h-[36px] flex items-center justify-center bg-[#fff4ee] rounded-full text-[12px] font-bold text-[#152536]">{short}</span>
         <span className="flex flex-col">
           <span className="text-[13px] font-semibold text-[#152536] leading-[16px]">{name}</span>
@@ -337,7 +337,7 @@ function SettingsForm({ initial }: { initial: AccountSettings }) {
                 <p className="text-[14px] font-semibold text-[#152536] leading-[17px]">Profile photo</p>
                 <div className="flex items-center gap-[16px]">
                   <Btn className="w-[190px]" onClick={() => fileRef.current?.click()}>Upload / change photo</Btn>
-                  <Action onClick={() => { if (!photo) return toast('No photo to remove'); setPhoto(null); toast('Profile photo removed') }}>Remove photo</Action>
+                  <Action onClick={() => { if (!photo) return toast('No photo to remove'); api('me/photo', 'DELETE').then(() => { setPhoto(null); toast('Profile photo removed') }, () => toast('Could not remove photo')) }}>Remove photo</Action>
                 </div>
                 <p className="text-[12px] text-[#697482] leading-[15px] whitespace-nowrap">JPG or PNG, up to 5 MB. A square photo works best.</p>
               </div>
@@ -528,9 +528,9 @@ function SettingsForm({ initial }: { initial: AccountSettings }) {
             <Intro title="Notifications" desc="Choose the alerts you receive and where we send them. Switches below apply to each channel." />
             <div className="flex gap-[24px] p-[16px] bg-[#f7f8fa] rounded-[10px]">
               {[
-                ['Email', 'amira.mostafa@gmail.com'],
-                ['SMS', form.phone],
-                ['Push notifications', 'Enabled on your iPhone 14'],
+                ['Email', form.email || 'Not set'],
+                ['SMS', form.phone || 'Not set'],
+                ['Push notifications', 'Enabled for this account'],
               ].map(([c, d]) => (
                 <div key={c} className="flex-1 min-w-0 flex flex-col gap-[5px]">
                   <p className="text-[13px] font-semibold text-[#152536] leading-[16px]">{c}</p>

@@ -2,7 +2,7 @@ import { Fragment, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { openAreaPicker, toast, useDeliveryArea } from '../../lib/store'
 import { CartCount } from '../../components/CartCount'
-import { api, apiUrl, refresh } from '../../lib/api'
+import { api, apiUrl, forgetAccessToken, isSignedIn, refresh } from '../../lib/api'
 
 const A = '/assets/signin'
 // d = desktop 1440 frame, t = tablet 834 frame, m = mobile 390 frame
@@ -16,8 +16,8 @@ function Search() {
   const [q, setQ] = useState('')
   const go = (e: FormEvent) => {
     e.preventDefault()
-    if (q.trim()) toast(`Showing results for "${q.trim()}"`)
-    navigate('/products')
+    const t = q.trim()
+    navigate(t ? `/products?q=${encodeURIComponent(t)}` : '/products')
   }
   return (
     <form role="search" onSubmit={go} className="bg-[#f5f6f8] flex flex-1 gap-[10px] h-[46px] items-center min-w-0 px-[14px] rounded-[10px]">
@@ -120,20 +120,32 @@ export function MemberBenefits() {
 
 export function SignInForm() {
   const navigate = useNavigate()
+  const [signedIn, setSignedIn] = useState(isSignedIn())
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [register, setRegister] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const signOut = () => {
+    api('auth/logout', 'POST').catch(() => {}).finally(() => {
+      forgetAccessToken()
+      setSignedIn(false)
+      void refresh('cart')
+      toast('Signed out')
+    })
+  }
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
     setBusy(true)
     setError('')
-    // The server sets the session cookie; api() sends cookies on every later request.
-    api('auth/signin', 'POST', { email, password, remember })
-      .then(() => { void refresh('cart'); toast('Welcome back!'); navigate('/') })
-      .catch(() => setError('That email and password don’t match. Please try again.'))
+    // The Spring API returns a JWT; api() stores it and adds it to later requests.
+    api(register ? 'auth/register' : 'auth/login', 'POST', register
+      ? { firstName: email.split('@')[0] || 'Nexora', lastName: 'Customer', email, password }
+      : { email, password, rememberMe: remember })
+      .then(() => { setSignedIn(true); void refresh('cart'); toast(register ? 'Account created — welcome to Nexora!' : 'Welcome back!'); navigate('/') })
+      .catch(() => setError(register ? 'We couldn’t create your account. That email may already be registered.' : 'That email and password don’t match. Please try again.'))
       .finally(() => setBusy(false))
   }
   const forgot = () => {
@@ -142,12 +154,27 @@ export function SignInForm() {
   }
   const oauth = (provider: 'google' | 'apple') => { window.location.href = apiUrl(`auth/${provider}`) }
   const outline = 'cursor-pointer bg-white border border-[#e9ecf0] flex h-[46px] items-center justify-center px-[20px] rounded-[10px] w-full font-semibold leading-[normal] text-[#152536] text-[14px]'
+  if (signedIn) {
+    return (
+      <div className="flex flex-col gap-[20px] w-full">
+        <div className="flex flex-col gap-[12px]">
+          <p className="font-semibold leading-[1.5] text-[#e95c25] text-[11px]">YOUR NEXORA ACCOUNT</p>
+          <h1 className="font-bold leading-[1.2] text-[#152536] text-[34px]">You’re signed in.</h1>
+          <p className="leading-[1.5] text-[#697482] text-[14px]">Manage your profile, addresses, seller store, or sign out of this browser.</p>
+        </div>
+        <Link to="/account/settings" className="bg-[#e95c25] border border-[#e95c25] flex h-[46px] items-center justify-center px-[20px] rounded-[10px] w-full font-semibold leading-[normal] text-[14px] text-white">Account settings →</Link>
+        <Link to="/seller/products/new" className={outline}>Seller portal · Add product</Link>
+        <Link to="/seller/settings" className={outline}>Seller settings</Link>
+        <button type="button" onClick={signOut} className={outline}>Sign out</button>
+      </div>
+    )
+  }
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-[24px] w-full">
       <div className="flex flex-col gap-[12px]">
         <p className="font-semibold leading-[1.5] text-[#e95c25] text-[11px]">YOUR EVERYDAY STARTS HERE</p>
-        <h1 className="font-bold leading-[1.2] text-[#152536] text-[34px]">Welcome back.</h1>
-        <p className="leading-[1.5] text-[#697482] text-[14px]">Sign in for fresh finds, local favorites and a little more everyday joy.</p>
+        <h1 className="font-bold leading-[1.2] text-[#152536] text-[34px]">{register ? 'Create your account.' : 'Welcome back.'}</h1>
+        <p className="leading-[1.5] text-[#697482] text-[14px]">{register ? 'Save your favorites, manage orders and sell on Nexora.' : 'Sign in for fresh finds, local favorites and a little more everyday joy.'}</p>
       </div>
       <div className="flex flex-col gap-[18px]">
         <label className="border border-[#e9ecf0] flex flex-col min-h-[64px] px-[14px] py-[10px] rounded-[10px] focus-within:border-[#e95c25]">
@@ -173,7 +200,7 @@ export function SignInForm() {
         </div>
         {error && <p role="alert" className="text-[#b42318] text-[12px] leading-[1.5]">{error}</p>}
         <button type="submit" disabled={busy} className="disabled:opacity-60 cursor-pointer bg-[#e95c25] border border-[#e95c25] flex h-[46px] items-center justify-center px-[20px] rounded-[10px] w-full font-semibold leading-[normal] text-[14px] text-white">
-          {busy ? 'Signing in…' : 'Sign in →'}
+          {busy ? (register ? 'Creating account…' : 'Signing in…') : (register ? 'Create account →' : 'Sign in →')}
         </button>
       </div>
       <div className="flex gap-[16px] items-center">
@@ -184,8 +211,8 @@ export function SignInForm() {
       <button type="button" onClick={() => oauth('google')} className={outline}>Continue with Google</button>
       <button type="button" onClick={() => oauth('apple')} className={outline}>Continue with Apple</button>
       <p className="flex flex-wrap gap-[6px] justify-center leading-[normal] text-[13px]">
-        <span className="text-[#697482]">New to Nexora?</span>
-        <button type="button" onClick={() => toast('Sign up is coming soon')} className="font-semibold text-[#e95c25] cursor-pointer">Create an account</button>
+        <span className="text-[#697482]">{register ? 'Already have an account?' : 'New to Nexora?'}</span>
+        <button type="button" onClick={() => { setRegister(v => !v); setError('') }} className="font-semibold text-[#e95c25] cursor-pointer">{register ? 'Sign in' : 'Create an account'}</button>
       </p>
       <p className="leading-[1.5] text-[#697482] text-[11px]">By continuing, you agree to our <Soon label="Terms of service" /> and <Soon label="Privacy policy" />.</p>
     </form>

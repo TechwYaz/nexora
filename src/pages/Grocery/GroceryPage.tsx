@@ -62,11 +62,10 @@ function Nav({ v, cart }: { v: Variant; cart: number }) {
     </button>
   )
   const search = (
-    // No backend: search goes to the product listing.
     <form onSubmit={e => {
       e.preventDefault()
       const q = String(new FormData(e.currentTarget).get('q') ?? '').trim()
-      if (q) { toast(`Showing results for "${q}"`); navigate('/products') }
+      navigate(q ? `/products?q=${encodeURIComponent(q)}` : '/products')
     }} className={`bg-[#f5f6f8] flex gap-[10px] h-[46px] items-center px-[14px] rounded-[10px] ${v === 'desktop' ? 'flex-1 min-w-0' : 'w-full'}`}>
       <span className="size-[16px] shrink-0"><img alt="" width={14} height={14} className="size-[14.22px]" src={`${A}/search.svg`} /></span>
       <input name="q" aria-label="Search" placeholder="Search products, groceries & restaurants" className="flex-1 min-w-0 bg-transparent outline-none text-[12px] text-[#152536] placeholder:text-[#697482] leading-[normal]" />

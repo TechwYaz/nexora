@@ -81,21 +81,25 @@ export default function Content({ variant }: { variant: Variant }) {
             {p.was && <p className="text-[#347658] text-[12px]">Save {egp(save)}</p>}
           </div>
           <div className="bg-[#e9ecf0] h-px w-full" />
-          <p className="font-semibold leading-[19.5px] text-[#152536] text-[13px]">Color: {colors[color]?.name}</p>
-          <div className="flex gap-[12px] items-start">
-            {colors.map((c, i) => (
-              <button
-                key={c.name}
-                type="button"
-                aria-label={c.name}
-                aria-pressed={i === color}
-                onClick={() => setColor(i)}
-                className={`flex items-center justify-center rounded-full size-[34px] ${i === color ? 'border-2 border-[#e95c25]' : 'border border-[#e9ecf0]'}`}
-              >
-                <span className="rounded-full size-[26px]" style={{ background: c.hex }} />
-              </button>
-            ))}
-          </div>
+          {colors.length > 0 && (
+            <>
+              <p className="font-semibold leading-[19.5px] text-[#152536] text-[13px]">Color: {colors[color]?.name}</p>
+              <div className="flex gap-[12px] items-start">
+                {colors.map((c, i) => (
+                  <button
+                    key={c.name}
+                    type="button"
+                    aria-label={c.name}
+                    aria-pressed={i === color}
+                    onClick={() => setColor(i)}
+                    className={`flex items-center justify-center rounded-full size-[34px] ${i === color ? 'border-2 border-[#e95c25]' : 'border border-[#e9ecf0]'}`}
+                  >
+                    <span className="rounded-full size-[26px]" style={{ background: c.hex }} />
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           <div className="flex flex-wrap gap-[8px] items-start">
             {bundles.map((b, i) => (
               <button
