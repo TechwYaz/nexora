@@ -1,0 +1,71 @@
+NEXORA E-Commerce Backend API Endpoints
+Base URL: http://localhost:8080
+
+1. Authentication (/auth)
+- POST   /auth/login
+- POST   /auth/register
+- POST   /auth/logout
+- POST   /auth/forgot-password
+- GET    /auth/sessions
+- POST   /auth/sessions/logout-others
+
+2. Homepage, Search & Delivery Location
+- GET    /home
+- GET    /search?q=&category=&page=1&pageSize=20
+- GET    /delivery-location
+- PUT    /users/me/delivery-location
+
+3. Catalog (Products, Categories, Reviews, Grocery, Restaurants)
+- GET    /categories
+- GET    /products?category=&brand=&priceMin=&priceMax=&sort=&page=1&pageSize=20
+- GET    /products/{id}
+- GET    /products/{id}/reviews?page=1&pageSize=10
+- GET    /products/{id}/reviews/summary
+- GET    /grocery/products?page=1&pageSize=20
+- GET    /restaurants/{id}/menu
+
+4. Cart & Checkout & Orders
+- GET    /cart
+- POST   /cart/items
+- PATCH  /cart/items/{id}
+- DELETE /cart/items/{id}
+- GET    /checkout/delivery-options?addressId=
+- POST   /checkout/payment-intent
+- POST   /orders
+- GET    /orders/{id}
+
+5. Customer Account (/users/me)
+- GET    /users/me
+- PATCH  /users/me
+- POST   /users/me/photo
+- DELETE /users/me/photo
+- POST   /users/me/password
+- GET    /users/me/preferences
+- PUT    /users/me/preferences
+- GET    /users/me/notification-destinations
+- PUT    /users/me/notification-destinations
+- GET    /users/me/addresses
+- POST   /users/me/addresses
+- PUT    /users/me/addresses/{id}
+- DELETE /users/me/addresses/{id}
+- PATCH  /users/me/addresses/{id}/default
+
+6. Seller Console (/seller)
+- GET    /seller/products
+- POST   /seller/products
+- PUT    /seller/products/{id}
+- POST   /seller/products/{id}/discount
+- DELETE /seller/products/{id}/discount
+- GET    /seller/company
+- PUT    /seller/company
+- POST   /seller/company/logo
+- GET    /seller/shipping-zones
+- PUT    /seller/shipping-zones
+- GET    /seller/notifications
+- PUT    /seller/notifications
+- PUT    /seller/password
+- GET    /seller/dashboard/summary
+
+7. Legacy Account Endpoints (/acc/v1)
+- GET    /acc/v1/user?userName=
+- GET    /acc/v1/get-token?userName=

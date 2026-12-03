@@ -1,0 +1,37 @@
+#Servre & Tomcat Configration
+server:
+  port: 8080
+#JWT configs
+token:
+  secret: dcyvrvbusidhAEVvw734683254@@@khv
+  time: 24h
+#Spring Boot Configration
+spring:
+
+#  application:
+#    name: spring-boot-demo
+  #PostgreSQL Database Configuration
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    url: jdbc:postgresql://localhost:5432/nexora
+    username: postgres
+    password: postgres
+  #JPA and Hibernate Configuration for PostgreSQL
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+  #Redis Configuration
+  #  data:
+  #    redis:
+  #      host: localhost
+  #      port: 49153
+  #      username: default
+  #      password: your_redis_password
+
+  #Messages Configuration
+  messages:
+    basename: i18n/message

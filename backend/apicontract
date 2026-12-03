@@ -1,0 +1,298 @@
+============================================================
+POST /auth/register
+Request Body: {"firstName":"Ziad","lastName":"Nagah","email":"ziad@nexora.test","mobile":"+201000000000","password":"Password123!"}
+Status: 200
+Response: {"accessToken":"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ6aWFkQG5leG9yYS50ZXN0IiwiaWF0IjoxNzk2MTA3NzA2LCJleHAiOjE3OTYxOTQxMDYsInJvbGVzIjpbXX0.dW2IAM-skdwCci0OhL1hFuXShIGtvP34lQyHM69UIJU","refreshToken":"926c2d31-b638-493e-981b-c2ffe27c0625","user":{"id":1,"email":"ziad@nexora.test","password":"$2a$10$7xrPBphpl2PDaveYQU5Cau0A496u4QheaumDB90Iuz6Xrg97WMqkq","firstName":"Ziad","lastName":"Nagah","mobile":"+201000000000","role":"CUSTOMER","membership":"FREE","emailVerified":false,"phoneVerified":false}}
+
+============================================================
+POST /auth/login
+Request Body: {"email":"ziad@nexora.test","password":"Password123!","rememberMe":true}
+Status: 200
+Response: {"accessToken":"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ6aWFkQG5leG9yYS50ZXN0IiwiaWF0IjoxNzk2MTA3NzA3LCJleHAiOjE3OTYxOTQxMDcsInJvbGVzIjpbXX0.FkLEAjKCy1mO322uCdxM9gV3jrpX_SKBSseIxaK4Nvs","refreshToken":"93c815fa-5168-47d3-991a-eccb12f7d573","user":{"id":1,"email":"ziad@nexora.test","password":"$2a$10$7xrPBphpl2PDaveYQU5Cau0A496u4QheaumDB90Iuz6Xrg97WMqkq","firstName":"Ziad","lastName":"Nagah","mobile":"+201000000000","role":"CUSTOMER","membership":"FREE","emailVerified":false,"phoneVerified":false,"preferences":[],"addresses":[]}}
+
+============================================================
+GET /auth/sessions
+Status: 200
+Response: [{"id":1,"userId":1,"deviceName":"Web","browser":"Browser","isRevoked":false,"lastActiveAt":"2026-12-01T06:48:27.0065"}]
+
+============================================================
+POST /auth/sessions/logout-others
+Status: 204
+Response: 
+
+============================================================
+POST /auth/forgot-password
+Request Body: {"email":"ziad@nexora.test"}
+Status: 200
+Response: {"message":"Password reset instructions sent"}
+
+============================================================
+POST /auth/logout
+Status: 204
+Response: 
+
+============================================================
+GET /home
+Status: 200
+Response: {"announcements":[],"categories":[],"featuredProducts":[]}
+
+============================================================
+GET /search?q=phone&page=1&pageSize=10
+Status: 200
+Response: {"items":[],"page":1,"pageSize":10,"total":0}
+
+============================================================
+PUT /users/me/delivery-location
+Request Body: {"displayText":"Cairo, Egypt"}
+Status: 200
+Response: {"id":1,"userId":1,"displayText":"Cairo, Egypt"}
+
+============================================================
+GET /delivery-location
+Status: 200
+Response: {"id":1,"userId":1,"displayText":"Cairo, Egypt"}
+
+============================================================
+POST /seller/products
+Request Body: {"name":"Nexora Phone X","price":999.99,"stock":50,"description":"Flagship smartphone"}
+Status: 500
+Response: {"timestamp":"2026-12-01T06:48:27.350+00:00","status":500,"error":"Internal Server Error","path":"/seller/products"}
+
+============================================================
+GET /seller/products
+Status: 200
+Response: []
+
+============================================================
+PUT /seller/products/1
+Request Body: {"name":"Nexora Phone X Pro","price":1099.99,"stock":45,"description":"Updated flagship"}
+Status: 500
+Response: {"timestamp":"2026-12-01T06:48:27.465+00:00","status":500,"error":"Internal Server Error","path":"/seller/products/1"}
+
+============================================================
+POST /seller/products/1/discount
+Request Body: {"type":"PERCENT","value":10}
+Status: 400
+Response: {"timestamp":"2026-12-01T06:48:27.487+00:00","status":400,"error":"Bad Request","path":"/seller/products/1/discount"}
+
+============================================================
+DELETE /seller/products/1/discount
+Status: 500
+Response: {"timestamp":"2026-12-01T06:48:27.530+00:00","status":500,"error":"Internal Server Error","path":"/seller/products/1/discount"}
+
+============================================================
+GET /seller/company
+Status: 200
+Response: {"id":2,"ownerId":1,"name":"My Store","deliveryZones":[]}
+
+============================================================
+PUT /seller/company
+Request Body: {"name":"Nexora Store","legalName":"Nexora LLC","taxId":"TAX-123","address":"Cairo","contactEmail":"seller@nexora.test","phone":"+201000000001"}
+Status: 200
+Response: {"id":2,"ownerId":1,"name":"Nexora Store","legalName":"Nexora LLC","taxId":"TAX-123","contactEmail":"seller@nexora.test","phone":"+201000000001","address":"Cairo","deliveryZones":[]}
+
+============================================================
+POST /seller/company/logo
+Request Body: {"logoUrl":"https://cdn.nexora.test/logo.png"}
+Status: 200
+Response: {"id":2,"ownerId":1,"name":"Nexora Store","legalName":"Nexora LLC","taxId":"TAX-123","contactEmail":"seller@nexora.test","phone":"+201000000001","address":"Cairo","logoUrl":"https://cdn.nexora.test/logo.png","deliveryZones":[]}
+
+============================================================
+GET /seller/shipping-zones
+Status: 200
+Response: []
+
+============================================================
+PUT /seller/shipping-zones
+Request Body: [{"name":"Cairo","deliveryTime":"1-2 days","rate":5.00,"isActive":true}]
+Status: 200
+Response: [{"id":1,"name":"Cairo","deliveryTime":"1-2 days","rate":5.00,"isActive":true,"companyId":2}]
+
+============================================================
+GET /seller/notifications
+Status: 200
+Response: {}
+
+============================================================
+PUT /seller/notifications
+Request Body: {"email":true,"sms":false,"push":true}
+Status: 200
+Response: {"id":1,"userId":1,"email":true,"sms":false,"push":true}
+
+============================================================
+PUT /seller/password
+Request Body: {"currentPassword":"Password123!","newPassword":"Password123!","confirmPassword":"Password123!"}
+Status: 204
+Response: 
+
+============================================================
+GET /seller/dashboard/summary
+Status: 200
+Response: {"companyName":"Nexora Store","totalProducts":0,"totalOrders":0}
+
+============================================================
+GET /categories
+Status: 200
+Response: []
+
+============================================================
+GET /products?page=1&pageSize=10
+Status: 200
+Response: {"items":[],"page":1,"pageSize":10,"total":0}
+
+============================================================
+GET /products/1
+Status: 500
+Response: {"timestamp":"2026-12-01T06:48:28.238+00:00","status":500,"error":"Internal Server Error","path":"/products/1"}
+
+============================================================
+GET /products/1/reviews?page=1&pageSize=10
+Status: 200
+Response: {"items":[],"page":1,"pageSize":10,"total":0}
+
+============================================================
+GET /products/1/reviews/summary
+Status: 200
+Response: {"averageRating":0.0,"reviewCount":0,"starsBreakdown":{"5":0,"4":0,"3":0,"2":0,"1":0}}
+
+============================================================
+GET /grocery/products?page=1&pageSize=10
+Status: 200
+Response: {"items":[],"page":1,"pageSize":10,"total":0}
+
+============================================================
+GET /restaurants/1/menu
+Status: 200
+Response: []
+
+============================================================
+GET /users/me
+Status: 200
+Response: {"id":1,"email":"ziad@nexora.test","password":"$2a$10$cTAxDm12fYyjgcUSxD2C3eI0YjvShovHfSQ3XetAycHbH89TbvKiK","firstName":"Ziad","lastName":"Nagah","mobile":"+201000000000","role":"CUSTOMER","membership":"FREE","emailVerified":false,"phoneVerified":false,"preferences":[],"notificationPreference":{"id":1,"userId":1,"email":true,"sms":false,"push":true},"addresses":[]}
+
+============================================================
+PATCH /users/me
+Request Body: {"firstName":"Ziad","lastName":"Magdy","mobile":"+201000000000"}
+Status: 200
+Response: {"id":1,"email":"ziad@nexora.test","password":"$2a$10$cTAxDm12fYyjgcUSxD2C3eI0YjvShovHfSQ3XetAycHbH89TbvKiK","firstName":"Ziad","lastName":"Magdy","mobile":"+201000000000","role":"CUSTOMER","membership":"FREE","emailVerified":false,"phoneVerified":false,"preferences":[],"notificationPreference":{"id":1,"userId":1,"email":true,"sms":false,"push":true},"addresses":[]}
+
+============================================================
+POST /users/me/photo
+Request Body: {"avatarUrl":"https://cdn.nexora.test/avatar.png"}
+Status: 200
+Response: {"id":1,"email":"ziad@nexora.test","password":"$2a$10$cTAxDm12fYyjgcUSxD2C3eI0YjvShovHfSQ3XetAycHbH89TbvKiK","firstName":"Ziad","lastName":"Magdy","mobile":"+201000000000","avatarUrl":"https://cdn.nexora.test/avatar.png","role":"CUSTOMER","membership":"FREE","emailVerified":false,"phoneVerified":false,"preferences":[],"notificationPreference":{"id":1,"userId":1,"email":true,"sms":false,"push":true},"addresses":[]}
+
+============================================================
+DELETE /users/me/photo
+Status: 204
+Response: 
+
+============================================================
+POST /users/me/password
+Request Body: {"currentPassword":"Password123!","newPassword":"Password123!","confirmPassword":"Password123!"}
+Status: 204
+Response: 
+
+============================================================
+GET /users/me/preferences
+Status: 200
+Response: {}
+
+============================================================
+PUT /users/me/preferences
+Request Body: {"key":"dark_mode","enabled":true}
+Status: 200
+Response: {"id":1,"userId":1,"key":"dark_mode","enabled":true}
+
+============================================================
+GET /users/me/notification-destinations
+Status: 200
+Response: {"id":1,"userId":1,"email":true,"sms":false,"push":true}
+
+============================================================
+PUT /users/me/notification-destinations
+Request Body: {"email":true,"sms":true,"push":false}
+Status: 200
+Response: {"id":1,"userId":1,"email":true,"sms":true,"push":false}
+
+============================================================
+POST /users/me/addresses
+Request Body: {"recipient":"Ziad","addressLine1":"123 Nile St","city":"Cairo","region":"Cairo","postalCode":"11511","country":"EG","isDefault":true}
+Status: 200
+Response: {"id":1,"userId":1,"recipient":"Ziad","addressLine1":"123 Nile St","city":"Cairo","region":"Cairo","postalCode":"11511","country":"EG","isDefault":true}
+
+============================================================
+GET /users/me/addresses
+Status: 200
+Response: [{"id":1,"userId":1,"recipient":"Ziad","addressLine1":"123 Nile St","city":"Cairo","region":"Cairo","postalCode":"11511","country":"EG","isDefault":true}]
+
+============================================================
+PUT /users/me/addresses/1
+Request Body: {"recipient":"Ziad M","addressLine1":"456 Nile St","city":"Cairo","region":"Cairo","postalCode":"11511","country":"EG"}
+Status: 200
+Response: {"id":1,"userId":1,"recipient":"Ziad M","addressLine1":"456 Nile St","city":"Cairo","region":"Cairo","postalCode":"11511","country":"EG","isDefault":true}
+
+============================================================
+PATCH /users/me/addresses/1/default
+Status: 200
+Response: {"id":1,"userId":1,"recipient":"Ziad M","addressLine1":"456 Nile St","city":"Cairo","region":"Cairo","postalCode":"11511","country":"EG","isDefault":true}
+
+============================================================
+POST /cart/items
+Request Body: {"productId":1,"quantity":2}
+Status: 500
+Response: {"timestamp":"2026-12-01T06:48:28.929+00:00","status":500,"error":"Internal Server Error","path":"/cart/items"}
+
+============================================================
+GET /cart
+Status: 200
+Response: {"id":2,"userId":1,"items":[]}
+
+============================================================
+PATCH /cart/items/1
+Request Body: {"quantity":3}
+Status: 500
+Response: {"timestamp":"2026-12-01T06:48:29.018+00:00","status":500,"error":"Internal Server Error","path":"/cart/items/1"}
+
+============================================================
+GET /checkout/delivery-options?addressId=1
+Status: 200
+Response: []
+
+============================================================
+POST /checkout/payment-intent
+Request Body: {"amount":3299.97}
+Status: 200
+Response: {"paymentToken":"tok_ca0137741c734ca7bc998295c7ca50e3","status":"requires_confirmation"}
+
+============================================================
+POST /orders
+Request Body: {"addressId":1,"paymentMethod":"CARD","paymentToken":"tok_test"}
+Status: 500
+Response: {"timestamp":"2026-12-01T06:48:29.092+00:00","status":500,"error":"Internal Server Error","path":"/orders"}
+
+============================================================
+GET /orders/1
+Status: 500
+Response: {"timestamp":"2026-12-01T06:48:29.150+00:00","status":500,"error":"Internal Server Error","path":"/orders/1"}
+
+============================================================
+DELETE /cart/items/1
+Status: 200
+Response: {"id":2,"userId":1,"items":[]}
+
+============================================================
+DELETE /users/me/addresses/1
+Status: 204
+Response: 
+
+============================================================
+GET /acc/v1/user?userName=ziad
+Status: 500
+Response: {"timestamp":"2026-12-01T06:48:29.234+00:00","status":500,"error":"Internal Server Error","path":"/acc/v1/user"}
+
+============================================================
+GET /acc/v1/get-token?userName=ziad
+Status: 500
+Response: {"timestamp":"2026-12-01T06:48:29.259+00:00","status":500,"error":"Internal Server Error","path":"/acc/v1/get-token"}
+
